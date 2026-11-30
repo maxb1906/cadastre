@@ -1,0 +1,224 @@
+// Package suitemode implements "cadastre suite": the Géomètre console
+// contract (github.com/maxb1906/socle/suite). Scan only, never any cleanup:
+// summary HTML/Markdown/JSON reports in --out, free space and ghost files
+// in result.json. The full .cad snapshot is only written on request
+// (parameter "snapshot"), since it can be large.
+package suitemode
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+
+	"github.com/maxb1906/socle/suite"
+
+	"github.com/maxb1906/cadastre/internal/analysis"
+	"github.com/maxb1906/cadastre/internal/cli"
+	"github.com/maxb1906/cadastre/internal/datadir"
+	"github.com/maxb1906/cadastre/internal/engine"
+	"github.com/maxb1906/cadastre/internal/report"
+	"github.com/maxb1906/cadastre/internal/rules"
+	"github.com/maxb1906/cadastre/internal/snapshot"
+	"github.com/maxb1906/cadastre/internal/units"
+	"github.com/maxb1906/cadastre/internal/volume"
+)
+
+// Tool is Cadastre as seen by the console.
+type Tool struct{}
+
+// Manifest implements suite.Tool.
+func (Tool) Manifest() suite.Manifest {
+	return suite.Manifest{
+		Tool: "cadastre", Version: cli.Version, Domain: "stockage", Scope: suite.ScopeMachine,
+		Profiles: []suite.Profile{{
+			ID:        "resume",
+			Label:     suite.T("Analyse disque (résumé, sans nettoyage)", "Disk analysis (summary, no cleanup)"),
+			Admin:     suite.AdminRecommended,
+			Remote:    true,
+			DurationS: 90,
+			// volumes : lecteurs à analyser (défaut : lecteur système) ;
+			// snapshot : écrire aussi l'instantané complet .cad (volumineux).
+			Params:    map[string]any{"volumes": "", "snapshot": false, "top": 20.0},
+			Footprint: suite.T("Lecture seule de la MFT (ou parcours des dossiers sans droits administrateur) ; aucun nettoyage, aucun journal.", "Read-only MFT reading (or folder walk without administrator rights); no cleanup, no journal."),
+		}},
+		Outputs: []string{"html", "md", "json", "cad"},
+	}
+}
+
+func defaultVolumes() []string {
+	if runtime.GOOS == "windows" {
+		d := os.Getenv("SystemDrive")
+		if d == "" {
+			d = "C:"
+		}
+		return []string{d}
+	}
+	h, err := os.UserHomeDir()
+	if err != nil {
+		return []string{"/"}
+	}
+	return []string{h}
+}
+
+// Run implements suite.Tool.
+func (Tool) Run(ctx context.Context, req *suite.Request, em *suite.Emitter) (*suite.Result, error) {
+	datadir.Set(req.Data) // nothing next to the exe in suite mode
+	vols := req.ParamList("volumes")
+	if len(vols) == 0 {
+		vols = defaultVolumes()
+	}
+	cat, err := rules.Load()
+	if err != nil {
+		return nil, err
+	}
+	top := 20
+	if n := req.Param("top", "20"); n != "" {
+		fmt.Sscan(n, &top)
+	}
+	res := &suite.Result{}
+	var sumFR, sumEN []string
+	for i, v := range vols {
+		if ctx.Err() != nil {
+			break
+		}
+		em.Phase("scan", suite.T("Analyse de "+v, "Scanning "+v))
+		base := 100 * i / len(vols)
+		span := 100 / len(vols)
+		r, err := engine.Scan(ctx, v, engine.Options{Engine: "auto", Progress: func(p engine.Progress) {
+			if p.Total > 0 {
+				em.Progress(base + span*int(90*p.Done/p.Total)/100)
+			}
+		}})
+		if err != nil {
+			if ctx.Err() != nil {
+				break
+			}
+			if errors.Is(err, os.ErrPermission) || len(vols) > 1 {
+				res.Gaps = append(res.Gaps, suite.Gap{Reason: suite.GapUnavailable, Impact: suite.T(v+" : analyse impossible ("+err.Error()+").", v+": scan failed ("+err.Error()+").")})
+				continue
+			}
+			return nil, fmt.Errorf("%s: %w", v, err)
+		}
+		a := analysis.Run(r, cat, analysis.Options{})
+		tag := volumeTag(r.Volume.Root)
+		if err := write(req, a, tag, top); err != nil {
+			return nil, err
+		}
+		fr, en := addFindings(res, a, tag, top, em)
+		sumFR, sumEN = append(sumFR, fr), append(sumEN, en)
+		if !r.Admin {
+			res.Gaps = append(res.Gaps, suite.Gap{Reason: suite.GapNotAdmin, Impact: suite.T(
+				v+" : sans droits administrateur, parcours des dossiers au lieu de la MFT (fichiers protégés non comptés).",
+				v+": without administrator rights, folder walk instead of the MFT (protected files not counted).")})
+		}
+	}
+	if len(sumFR) == 0 {
+		sumFR, sumEN = []string{"Aucun volume analysé."}, []string{"No volume scanned."}
+	}
+	res.Summary = suite.T(strings.Join(sumFR, "\n"), strings.Join(sumEN, "\n"))
+	return res, nil
+}
+
+func volumeTag(root string) string {
+	t := strings.Trim(root, `\/:`)
+	if t == "" {
+		return "racine"
+	}
+	return strings.NewReplacer(`\`, "_", "/", "_", ":", "").Replace(t)
+}
+
+// write produces the native reports of one volume (summary sized).
+func write(req *suite.Request, a *analysis.Analysis, tag string, top int) error {
+	data := report.Build(a, report.Options{Lang: req.ReportLang, Top: top, FindingItems: 20, TreemapNodes: 1500})
+	files := map[string]func(*os.File) error{
+		"cadastre-" + tag + ".html": func(f *os.File) error { return report.WriteHTML(f, data) },
+		"cadastre-" + tag + ".md":   func(f *os.File) error { return report.WriteMarkdown(f, data) },
+		"cadastre-" + tag + ".json": func(f *os.File) error { return report.WriteJSON(f, data) },
+	}
+	for name, fn := range files {
+		f, err := os.Create(filepath.Join(req.Out, name))
+		if err != nil {
+			return err
+		}
+		err = fn(f)
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if req.ParamBool("snapshot", false) {
+		return snapshot.Save(filepath.Join(req.Out, "cadastre-"+tag+".cad"), a.Result)
+	}
+	return nil
+}
+
+const gib = 1 << 30
+
+// freeSeverity rates the free space of a volume.
+func freeSeverity(v volume.Info) suite.Severity {
+	if v.Total == 0 {
+		return ""
+	}
+	pct := 100 * v.Free / v.Total
+	switch {
+	case pct < 5 || v.Free < 2*gib:
+		return suite.SevHigh
+	case pct < 15:
+		return suite.SevMedium
+	}
+	return ""
+}
+
+func addFindings(res *suite.Result, a *analysis.Analysis, tag string, top int, em *suite.Emitter) (string, string) {
+	v := a.Result.Volume
+	ref := "cadastre-" + tag + ".html"
+	add := func(f suite.Finding) {
+		f.Ref = ref
+		res.Counts.Add(f.Severity)
+		res.Findings = append(res.Findings, f)
+		em.Finding(f)
+	}
+	if sev := freeSeverity(v); sev != "" {
+		add(suite.Finding{ID: "CAD-FREE-" + strings.ToUpper(tag), Severity: sev, TitleKey: "free_space",
+			Params: map[string]string{"volume": v.Root, "free": fmt.Sprint(v.Free), "total": fmt.Sprint(v.Total)},
+			Title: suite.T(
+				fmt.Sprintf("%s : espace libre faible (%s sur %s)", v.Root, units.Bytes(v.Free, "fr"), units.Bytes(v.Total, "fr")),
+				fmt.Sprintf("%s: low free space (%s of %s)", v.Root, units.Bytes(v.Free, "en"), units.Bytes(v.Total, "en"))),
+			Hint: suite.T("Voir les plus gros consommateurs et les fichiers fantômes dans le rapport ; le nettoyage se fait dans Cadastre, jamais depuis la console.",
+				"See the largest consumers and ghost files in the report; cleanup is done in Cadastre, never from the console.")})
+	}
+	fr := report.Build(a, report.Options{Lang: "fr", Top: 1, FindingItems: 1, TreemapNodes: 1})
+	en := report.Build(a, report.Options{Lang: "en", Top: 1, FindingItems: 1, TreemapNodes: 1})
+	enByID := map[string]report.FindingData{}
+	for _, f := range en.Findings {
+		enByID[f.ID] = f
+	}
+	var reclaim uint64
+	for _, f := range fr.Findings {
+		if f.Size == 0 || f.Unavailable {
+			continue
+		}
+		e := enByID[f.ID]
+		sev := suite.SevInfo
+		if f.Reclaimable {
+			reclaim += f.Reclaim
+			if f.Reclaim >= 5*gib {
+				sev = suite.SevLow
+			}
+		}
+		add(suite.Finding{ID: "CAD-" + strings.ToUpper(f.ID) + "-" + strings.ToUpper(tag), Severity: sev, TitleKey: "rule." + f.ID,
+			Params: map[string]string{"volume": v.Root, "size": fmt.Sprint(f.Size), "files": fmt.Sprint(f.Files), "risk": f.Risk},
+			Title:  suite.T(fmt.Sprintf("%s : %s (%s)", v.Root, f.Title, units.Bytes(f.Size, "fr")), fmt.Sprintf("%s: %s (%s)", v.Root, e.Title, units.Bytes(f.Size, "en"))),
+			Hint:   suite.T(f.Advice, e.Advice)})
+	}
+	return fmt.Sprintf("%s : %s libres sur %s ; %s récupérables (fichiers fantômes) ; %s fichiers analysés.",
+			v.Root, units.Bytes(v.Free, "fr"), units.Bytes(v.Total, "fr"), units.Bytes(reclaim, "fr"), units.Count(fr.Totals.Files, "fr")),
+		fmt.Sprintf("%s: %s free of %s; %s reclaimable (ghost files); %s files scanned.",
+			v.Root, units.Bytes(v.Free, "en"), units.Bytes(v.Total, "en"), units.Bytes(reclaim, "en"), units.Count(en.Totals.Files, "en"))
+}

@@ -100,3 +100,21 @@ jobs:
             report.html
             report.json
             clean.ps1
+
+  suite-windows:
+    name: Contrat suite (Windows, exe compilé)
+    needs: linux
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v8
+        with:
+          name: cadastre-binaries
+          path: dist
+      - name: Kit de conformité de la suite (suitecheck, exécution réelle)
+        shell: pwsh
+        run: go run github.com/maxb1906/socle/cmd/suitecheck -tool cadastre  -- ./dist/cadastre-windows-amd64.exe

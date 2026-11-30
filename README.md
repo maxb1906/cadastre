@@ -79,3 +79,7 @@ go test ./internal/mftscan -run '^$' -bench Scan -benchtime 1x   # benchmarks 1M
 ### Antivirus
 
 Un exécutable qui ouvre `\\.\C:` en lecture brute peut alerter certains antivirus. Cadastre n'écrit jamais sur le volume en accès brut : la lecture de la MFT est strictement en lecture seule. Les suppressions passent par les API Windows standard (`IFileOperation`, `SetFileInformationByHandle`).
+
+## Mode suite (console Géomètre)
+
+`cadastre suite info --json` et `cadastre suite run --profile <id> --out <dossier> --data <dossier>` implémentent le [contrat suite v1](https://github.com/maxb1906/socle/blob/main/CONTRACT.md) : aucune fenêtre, événements NDJSON sur la sortie standard, rapports natifs et `result.json` dans `--out`, codes de sortie 0 à 4. C'est ainsi que la console [Géomètre](https://github.com/maxb1906/geometre) pilote l'outil, en local ou à distance. La conformité est vérifiée en CI par le kit du socle.
