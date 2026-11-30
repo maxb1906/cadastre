@@ -85,7 +85,7 @@ jobs:
         env:
           CADASTRE_TEST_VOLUME: 'T:'
         run: |
-          go test ./internal/engine ./internal/clean -run Integration -v
+          go test -p 1 ./internal/engine ./internal/clean -run Integration -v
       - name: Démonstration CLI
         shell: pwsh
         run: |
