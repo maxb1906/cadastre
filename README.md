@@ -56,7 +56,7 @@ Aucun de ces garde-fous n'est désactivable :
 6. **Points de reparse** : la jonction ou le lien est supprimé, jamais sa cible.
 7. **Placeholders OneDrive/Cloud Files exclus.** Zones système grisées sans droits admin. Navigateurs à fermer avant de vider leurs caches.
 8. **Snapshot rouvert** : la simulation revérifie chaque élément sur le disque avant d'autoriser quoi que ce soit.
-9. **Journal JSONL** : chaque action (y compris la sortie des commandes officielles) est écrite dans `%ProgramData%\Cadastre\journal\<date>.jsonl`.
+9. **Journal JSONL** : chaque action (y compris la sortie des commandes officielles) est écrite dans `cadastre-data\journal\<date>.jsonl`, à côté de l'exe (dossier modifiable par `--data` ou `CADASTRE_DATA` ; dossier temporaire si la clé est en lecture seule). Le cache WebView2 est lui aussi dans `cadastre-data\webview2` : rien n'est écrit en dehors du dossier de l'exe.
 
 ## Règles maison
 

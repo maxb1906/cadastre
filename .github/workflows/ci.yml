@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, 'jalon-*']
+    branches: [main, 'jalon-*', suite]
   pull_request:
 
 permissions:
@@ -14,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -35,20 +37,27 @@ jobs:
           go test ./internal/ntfs -run '^$' -fuzz FuzzRunlist -fuzztime 15s
           go test ./internal/snapshot -run '^$' -fuzz FuzzRead -fuzztime 15s
       - name: Vet Windows
-        run: GOOS=windows GOARCH=amd64 go vet ./...
+        run: |
+          GOOS=windows GOARCH=amd64 go vet -tags desktop,production ./...
+          GOOS=windows GOARCH=arm64 go vet -tags desktop,production ./...
       - name: Oracle croisé sur image NTFS (ntfs-3g)
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ntfs-3g zstd
           ./scripts/oracle-linux.sh --lang fr | tee oracle.txt
           grep -q "Vus seulement par A : 0 " oracle.txt
-      - name: Build Windows
-        run: |
-          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
-          wails build -platform windows/amd64 -o cadastre.exe
-      - uses: actions/upload-artifact@v4
+      - run: make build-all
+      - name: SHA-256
+        run: cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - uses: actions/upload-artifact@v7
         with:
-          name: cadastre-exe
-          path: build/bin/cadastre.exe
+          name: cadastre-binaries
+          path: dist/
+          if-no-files-found: error
+      - name: Vérification de la configuration GoReleaser (à blanc)
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          version: "v2.20.1"
+          args: release --snapshot --clean --skip=publish
 
   windows:
     name: Tests Windows (VHDX réel)

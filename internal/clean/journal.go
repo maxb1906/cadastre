@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/maxb1906/cadastre/internal/sysinfo"
+	"github.com/maxb1906/cadastre/internal/datadir"
 )
 
 // Entry is one line of the JSONL journal.
@@ -25,7 +25,7 @@ type Entry struct {
 	Detail  string    `json:"detail,omitempty"`
 }
 
-// Journal appends entries to %ProgramData%\Cadastre\journal\<date>.jsonl,
+// Journal appends entries to cadastre-data\journal\<date>.jsonl (next to the exe),
 // synced line by line so that a crash loses nothing.
 type Journal struct {
 	mu   sync.Mutex
@@ -34,11 +34,12 @@ type Journal struct {
 	path string
 }
 
-// DefaultDir returns the journal directory.
-func DefaultDir() string { return filepath.Join(sysinfo.ProgramData(), "Cadastre", "journal") }
+// DefaultDir returns the journal directory: cadastre-data\journal next to the
+// executable (nothing is written outside the exe folder).
+func DefaultDir() string { return datadir.Sub("journal") }
 
 // OpenJournal opens (creates) today's journal in dir (DefaultDir if empty),
-// falling back to the user's config directory if dir is not writable.
+// falling back to the system temp folder if dir is not writable.
 func OpenJournal(dir string) (*Journal, error) {
 	if dir == "" {
 		dir = DefaultDir()
@@ -59,10 +60,8 @@ func OpenJournal(dir string) (*Journal, error) {
 	if err == nil {
 		return j, nil
 	}
-	if cfg, e2 := os.UserConfigDir(); e2 == nil {
-		if j, e3 := try(filepath.Join(cfg, "Cadastre", "journal")); e3 == nil {
-			return j, nil
-		}
+	if j, e2 := try(filepath.Join(os.TempDir(), datadir.Name, "journal")); e2 == nil {
+		return j, nil
 	}
 	return nil, err
 }

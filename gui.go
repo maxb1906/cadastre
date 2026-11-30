@@ -3,6 +3,8 @@ package main
 import (
 	"embed"
 
+	"github.com/maxb1906/cadastre/internal/datadir"
+
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
@@ -26,7 +28,8 @@ func runGUI(assets embed.FS) {
 		BackgroundColour: &options.RGBA{R: 15, G: 19, B: 24, A: 1},
 		OnStartup:        app.startup,
 		DragAndDrop:      &options.DragAndDrop{EnableFileDrop: true},
-		Windows:          &windows.Options{Theme: windows.SystemDefault},
+		// WebView2 cache in cadastre-data\webview2, not in %APPDATA%.
+		Windows: &windows.Options{Theme: windows.SystemDefault, WebviewUserDataPath: datadir.Sub("webview2")},
 		Bind: []interface{}{
 			app,
 		},

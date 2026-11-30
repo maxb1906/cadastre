@@ -62,7 +62,7 @@ go test ./internal/engine ./internal/clean -run Integration -v
 .\cadastre.exe clean T: --rule temp --permanent --script $env:TEMP\t.ps1 | Out-Host
 powershell -File $env:TEMP\t.ps1                                                   # le script, en simulation
 .\cadastre.exe clean T: --rule temp --permanent --apply | Out-Host                 # demande « oui »
-Get-Content "$env:ProgramData\Cadastre\journal\$(Get-Date -f yyyy-MM-dd).jsonl" -Tail 5
+Get-Content ".\cadastre-data\journal\$(Get-Date -f yyyy-MM-dd).jsonl" -Tail 5   # à côté de cadastre.exe
 .\cadastre.exe clean T: --path T:\data\notes.txt --apply --yes-orange | Out-Host  # corbeille → vérifier la Corbeille ; big.bin a un lien dur : message explicite
 ```
 

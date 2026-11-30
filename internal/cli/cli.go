@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/maxb1906/cadastre/internal/datadir"
 	"io"
 	"os"
 	"os/signal"
@@ -58,6 +59,14 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			}
 		case strings.HasPrefix(a, "--lang=") || strings.HasPrefix(a, "-lang="):
 			env.Lang = langOr(a[strings.IndexByte(a, '=')+1:], env.Lang)
+		case a == "--data" || a == "-data":
+			// Data folder (cadastre-data next to the exe by default).
+			if k+1 < len(args) {
+				datadir.Set(args[k+1])
+				k++
+			}
+		case strings.HasPrefix(a, "--data=") || strings.HasPrefix(a, "-data="):
+			datadir.Set(a[strings.IndexByte(a, '=')+1:])
 		default:
 			rest = append(rest, a)
 		}

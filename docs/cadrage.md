@@ -171,7 +171,7 @@ Supprimer dès la v1 impose que la suppression soit **plus sûre qu'à la main**
 2. **Simulation (dry-run) systématique** : liste exacte des éléments, volume libéré estimé, éléments ignorés et pourquoi. Aucune suppression sans passer par cet écran (en CLI : `cadastre clean … --dry-run` par défaut, `--apply` requis pour agir).
 3. **Confirmation** : récapitulatif, choix du mode, puis validation. Les éléments 🟠 demandent une case à cocher dédiée.
 4. **Exécution** avec progression, annulable entre deux éléments.
-5. **Journal** : chaque action est consignée (horodatage, chemin, taille, mode, résultat) dans `%ProgramData%\Cadastre\journal\<date>.jsonl`, plus un résumé dans le rapport.
+5. **Journal** : chaque action est consignée (horodatage, chemin, taille, mode, résultat) dans `cadastre-data\journal\<date>.jsonl` à côté de l'exe (décision 2026-11-30, harmonisation de la suite ; anciennement `%ProgramData%\Cadastre\journal`), plus un résumé dans le rapport.
 
 **Modes de suppression**
 - **Corbeille par défaut** via `IFileOperation` (annulable par l'utilisateur).

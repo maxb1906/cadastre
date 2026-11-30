@@ -4,3 +4,7 @@ frontend/dist/
 *.cad
 *.exe
 frontend/package.json.md5
+
+# Ressources Windows générées (tools/winres)
+rsrc_windows_*.syso
+/dist-goreleaser/
