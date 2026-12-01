@@ -22,14 +22,13 @@ Interface en français et en anglais. Licence GPL-3.0.
 | Rapport HTML ouvert dans le navigateur | `cadastre scan C: --report C:\temp\c.html --open` |
 | Plusieurs volumes en parallèle | `cadastre scan C: D: --report rapport.html` (produit `rapport-C.html`, `rapport-D.html`) |
 | Snapshot puis réouverture | `cadastre scan C: --snapshot c.cad` puis `cadastre open c.cad --report c.html` |
-| Liste des règles | `cadastre clean --list-rules` |
-| Simulation de nettoyage | `cadastre clean C: --rule temp --rule iis-logs --older-than 30d` |
-| Nettoyage réel | ajouter `--apply` (et `--permanent`, `--yes-orange`, `--official`, `--restore-point` selon les cas) |
-| Script PowerShell équivalent | `cadastre clean C: --rule temp --script nettoyage.ps1` |
-| Nettoyage suggéré sur plusieurs disques | `cadastre clean --suggested C: D:` (simulation), puis `--apply` ; `--yes-orange` ajoute les règles orange |
+| Liste des règles | `cadastre select --list-rules` |
+| Sélection de nettoyage pour Purge | `cadastre select C: --rule temp --rule iis-logs --older-than 30d --out sel.json` (`--permanent`, `--yes-orange`, `--official` selon les cas) |
+| Sélection suggérée sur plusieurs disques | `cadastre select --suggested C: D: --out sel.json` (un fichier par volume) |
+| Exécuter le nettoyage | avec **Purge** (suite Établi) : `purge plan --cadastre sel.json` (simulation), puis `purge apply --apply` |
 | Comparer les deux moteurs | `cadastre check C:` (en administrateur) |
 
-Aide d'une commande : `cadastre <commande> -h`. Langue : `--lang fr|en` (sinon la langue de Windows, ou la variable `CADASTRE_LANG`).
+Aide d'une commande : `cadastre <commande> -h`. Langue : `--lang fr|nl|en` (sinon la langue de Windows, ou la variable `CADASTRE_LANG`).
 
 > L'exécutable est compilé pour le sous-système graphique. En ligne de commande, il se rattache à la console qui l'a lancé.
 > Dans PowerShell, l'invite peut réapparaître avant la fin de la sortie. Pour l'attendre, utilisez `cadastre.exe scan C: | Out-Host`

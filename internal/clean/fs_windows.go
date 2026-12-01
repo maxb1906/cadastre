@@ -5,7 +5,6 @@ package clean
 import (
 	"errors"
 	"strings"
-	"unsafe"
 
 	"golang.org/x/sys/windows"
 
@@ -19,16 +18,7 @@ type OSFS struct{}
 const (
 	fileAttrRecallOnOpen       = 0x00040000
 	fileAttrRecallOnDataAccess = 0x00400000
-
-	fileDispositionInfo   = 4
-	fileDispositionInfoEx = 21
-
-	fileDispositionFlagDelete                  = 0x1
-	fileDispositionFlagPosixSemantics          = 0x2
-	fileDispositionFlagIgnoreReadonlyAttribute = 0x10
 )
-
-var procSetFileInformationByHandle = windows.NewLazySystemDLL("kernel32.dll").NewProc("SetFileInformationByHandle")
 
 // longPath converts to the \\?\ form so that paths beyond MAX_PATH work.
 func longPath(p string) string {
@@ -82,50 +72,6 @@ func (OSFS) Stat(path string) (Info, error) {
 // DeleteVerified opens the entry once (without following reparse points),
 // checks it on that very handle, then marks that handle for deletion: the
 // file that is checked is the file that is deleted.
-func (OSFS) DeleteVerified(path string, exp Expectation) error {
-	h, err := open(path, windows.DELETE|windows.FILE_READ_ATTRIBUTES|windows.FILE_WRITE_ATTRIBUTES)
-	if err != nil {
-		return err
-	}
-	defer windows.CloseHandle(h)
-	info, err := infoOf(h)
-	if err != nil {
-		return err
-	}
-	if err := Check(info, exp); err != nil {
-		return err
-	}
-	// Windows 10 1809+: POSIX semantics, read-only attribute ignored.
-	ex := uint32(fileDispositionFlagDelete | fileDispositionFlagPosixSemantics | fileDispositionFlagIgnoreReadonlyAttribute)
-	r, _, e := procSetFileInformationByHandle.Call(uintptr(h), fileDispositionInfoEx, uintptr(unsafe.Pointer(&ex)), 4)
-	if r != 0 {
-		return nil
-	}
-	if errors.Is(e, windows.ERROR_DIR_NOT_EMPTY) {
-		return ErrNotEmpty
-	}
-	// Older systems: clear read-only, then classic disposition.
-	var d windows.ByHandleFileInformation
-	if windows.GetFileInformationByHandle(h, &d) == nil && d.FileAttributes&windows.FILE_ATTRIBUTE_READONLY != 0 {
-		basic := struct {
-			Creation, Access, Write, Change int64
-			Attributes                      uint32
-			_                               uint32
-		}{Attributes: d.FileAttributes &^ windows.FILE_ATTRIBUTE_READONLY}
-		procSetFileInformationByHandle.Call(uintptr(h), 0 /* FileBasicInfo */, uintptr(unsafe.Pointer(&basic)), unsafe.Sizeof(basic))
-	}
-	del := byte(1)
-	r, _, e = procSetFileInformationByHandle.Call(uintptr(h), fileDispositionInfo, uintptr(unsafe.Pointer(&del)), 1)
-	if r == 0 {
-		return mapErr(e)
-	}
-	return nil
-}
-
-func (OSFS) Recycle(paths []string) map[string]error {
-	return recycle(paths)
-}
-
 func mapErr(err error) error {
 	switch {
 	case err == nil:

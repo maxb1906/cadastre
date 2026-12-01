@@ -225,7 +225,7 @@ async function plan(mode: string) {
   }
   showConfirm(v.disks.map((d: any) => ({ title: d.root + (d.label ? ' « ' + d.label + ' »' : ''), plan: d.plan })), {
     mode: v.mode,
-    run: (orange, restore) => App.ExecuteMulti(v.id, orange, restore),
+    run: (orange) => App.ExportMulti(v.id, orange),
     resimPermanent: () => {
       ms.mode = 'permanent';
       render();

@@ -34,7 +34,8 @@ func commands() []command {
 	return []command{
 		{"scan", "cli.cmd.scan", runScan},
 		{"open", "cli.cmd.open", runOpen},
-		{"clean", "cli.cmd.clean", runClean},
+		{"select", "cli.cmd.clean", runClean},
+		{"clean", "", runClean}, // ancien nom (1.x) : même export, jamais de suppression
 		{"check", "cli.cmd.check", runCheck},
 		{"version", "cli.cmd.version", runVersion},
 		{"help", "cli.cmd.help", nil},
@@ -113,6 +114,9 @@ func usage(env *Env) {
 	fmt.Fprintf(env.Stdout, "Cadastre %s — %s\n\n", Version, p.T("app.tagline"))
 	fmt.Fprintf(env.Stdout, "%s\n  cadastre                 %s\n", p.T("cli.usage"), p.T("cli.gui"))
 	for _, c := range commands() {
+		if c.summary == "" {
+			continue // alias
+		}
 		fmt.Fprintf(env.Stdout, "  cadastre %-15s %s\n", c.name, p.T(c.summary))
 	}
 	fmt.Fprintf(env.Stdout, "\n%s\n", p.T("cli.more"))

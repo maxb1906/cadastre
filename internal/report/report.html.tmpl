@@ -134,16 +134,6 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:10px 0 30px}
   </table>
 </section>
 
-{{with .D.Cleanup}}
-<section>
-  <h2>{{t "rep.cleanup"}}</h2>
-  <p>{{t "rep.cleanup.summary" .Done .Failed .Skipped (b .Freed)}}</p>
-  <p class="small">{{t "rep.cleanup.journal" .Journal}}</p>
-  <table><tr><th>{{t "rep.cleanup.time"}}</th><th>{{t "rep.action"}}</th><th>{{t "col.path"}}</th><th class="num">{{t "col.size"}}</th><th>{{t "rep.cleanup.result"}}</th></tr>
-  {{range .Entries}}<tr><td class="small">{{.Time}}</td><td>{{.Action}} <span class="tag">{{.Mode}}</span></td><td class="path">{{.Path}}</td><td class="num">{{b .Size}}</td><td>{{.Result}}{{if .Detail}} <span class="small">{{.Detail}}</span>{{end}}</td></tr>{{end}}
-  </table>
-</section>
-{{end}}
 </main>
 <footer>{{t "rep.footer"}}</footer>
 <script type="application/json" id="cad-treemap">{{.TreemapJSON}}</script>

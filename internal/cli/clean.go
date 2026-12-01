@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"os"
@@ -21,18 +20,20 @@ import (
 	"github.com/maxb1906/cadastre/internal/volume"
 )
 
-// cleanOpts are the flags of "cadastre clean".
+// cleanOpts are the flags of "cadastre select".
 type cleanOpts struct {
-	apply, permanent, yesOrange, official, restore, yes, suggested bool
-	script, journal, engine, report                                string
+	apply, permanent, yesOrange, official, suggested bool
+	out, engine                                      string
 }
 
-// runClean: simulation by default; --apply is required to act. With
-// --suggested, several volumes may be given: each gets the suggested
-// selection (rules whose space is really reclaimable, green only unless
-// --yes-orange).
+// runClean ("cadastre select", alias "clean"): Cadastre is read-only. It
+// plans the selection, checks every item on the disk and exports it as a
+// cleanup selection (socle/cleanup) for Purge, which deletes with its own
+// safeguards (restore point, recycle bin, journal). With --suggested,
+// several volumes may be given: each gets the suggested selection (rules
+// whose space is really reclaimable, green only unless --yes-orange).
 func runClean(ctx context.Context, env *Env, args []string) error {
-	fs := newFlagSet(env, "clean", "cli.clean.usage")
+	fs := newFlagSet(env, "select", "cli.clean.usage")
 	var ruleIDs, paths, ruleFiles multiFlag
 	var o cleanOpts
 	fs.Var(&ruleIDs, "rule", i18n.T(env.Lang, "cli.flag.rule"))
@@ -44,15 +45,15 @@ func runClean(ctx context.Context, env *Env, args []string) error {
 	fs.BoolVar(&o.permanent, "permanent", false, i18n.T(env.Lang, "cli.flag.permanent"))
 	fs.BoolVar(&o.yesOrange, "yes-orange", false, i18n.T(env.Lang, "cli.flag.yesorange"))
 	fs.BoolVar(&o.official, "official", false, i18n.T(env.Lang, "cli.flag.official"))
-	fs.BoolVar(&o.restore, "restore-point", false, i18n.T(env.Lang, "cli.flag.restore"))
-	fs.StringVar(&o.script, "script", "", i18n.T(env.Lang, "cli.flag.script"))
-	fs.BoolVar(&o.yes, "yes", false, i18n.T(env.Lang, "cli.flag.yes"))
-	fs.StringVar(&o.journal, "journal", "", i18n.T(env.Lang, "cli.flag.journal"))
+	fs.StringVar(&o.out, "out", "", i18n.T(env.Lang, "cli.flag.selout"))
 	fs.StringVar(&o.engine, "engine", "auto", i18n.T(env.Lang, "cli.flag.engine"))
 	listRules := fs.Bool("list-rules", false, i18n.T(env.Lang, "cli.flag.listrules"))
-	fs.StringVar(&o.report, "report", "", i18n.T(env.Lang, "cli.flag.report"))
 	pos, err := parseFlags(fs, args)
 	if err != nil {
+		return errUsage
+	}
+	if o.apply {
+		fmt.Fprintln(env.Stderr, i18n.T(env.Lang, "clean.moved_to_purge"))
 		return errUsage
 	}
 	cat, err := rules.Load(ruleFiles...)
@@ -151,112 +152,26 @@ func cleanVolume(ctx context.Context, env *Env, cat *rules.Catalog, sel clean.Se
 	printPlan(env, plan)
 	tag := volumeTag(res.Volume.Root)
 
-	if o.script != "" {
-		path := suffixed(o.script, tag, many)
-		f, err := os.Create(path)
-		if err != nil {
-			return err
-		}
-		if err := clean.WriteScript(f, plan, env.Lang); err != nil {
-			f.Close()
-			return err
-		}
-		f.Close()
-		fmt.Fprintln(env.Stderr, i18n.T(env.Lang, "cli.written", path))
-	}
 	if len(plan.Items) == 0 && len(plan.Official) == 0 {
 		fmt.Fprintln(env.Stdout, i18n.T(env.Lang, "clean.no_items"))
-		return nil
-	}
-	if !o.apply {
-		fmt.Fprintln(env.Stdout, "\n"+i18n.T(env.Lang, "clean.need_apply"))
-		if plan.Orange && !o.yesOrange {
-			fmt.Fprintln(env.Stdout, i18n.T(env.Lang, "clean.need_orange"))
-		}
 		return nil
 	}
 	if plan.Orange && !o.yesOrange {
 		fmt.Fprintln(env.Stdout, i18n.T(env.Lang, "clean.need_orange"))
 	}
-	if !o.yes {
-		fmt.Fprint(env.Stdout, i18n.T(env.Lang, "clean.confirm", units.Count(uint64(len(plan.Items)), env.Lang),
-			units.Bytes(plan.Bytes, env.Lang), i18n.T(env.Lang, "clean.mode."+plan.Mode)))
-		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-		ans := strings.ToLower(strings.TrimSpace(line))
-		if ans != "oui" && ans != "yes" && ans != "o" && ans != "y" {
-			fmt.Fprintln(env.Stdout, i18n.T(env.Lang, "clean.aborted"))
-			return nil
-		}
+	host, _ := os.Hostname()
+	sel2 := clean.ToSelection(plan, host, Version, o.yesOrange)
+	out := o.out
+	if out == "" {
+		out = "cadastre-selection.json"
 	}
-	j, err := clean.OpenJournal(o.journal)
-	if err != nil {
+	out = suffixed(out, tag, many)
+	if err := sel2.Save(out); err != nil {
 		return err
 	}
-	defer j.Close()
-	freeBefore := res.Volume.Free
-	last := -1
-	r, err := clean.Execute(ctx, plan, clean.OSFS{}, j, clean.Options{
-		ConfirmOrange: o.yesOrange,
-		RestorePoint:  o.restore,
-		Running: func() map[string]bool {
-			m, _ := sysinfo.RunningProcesses()
-			return m
-		},
-		Progress: func(p clean.Progress) {
-			if pct := 100 * p.Done / max(p.Total, 1); pct != last {
-				last = pct
-				fmt.Fprintf(env.Stderr, "\r%3d %% %s", pct, units.Bytes(p.Freed, env.Lang))
-			}
-		},
-	})
-	fmt.Fprint(env.Stderr, "\r\033[K")
-	if err != nil {
-		return err
-	}
-	fmt.Fprintln(env.Stdout, i18n.T(env.Lang, "clean.result", r.Done, r.Failed, r.Skipped, units.Bytes(r.Freed, env.Lang)))
-	if v, err := volume.Stat(res.Volume.Root); err == nil && freeBefore > 0 {
-		fmt.Fprintln(env.Stdout, i18n.T(env.Lang, "clean.freed_real", units.Bytes(freeBefore, env.Lang), units.Bytes(v.Free, env.Lang)))
-	}
-	fmt.Fprintln(env.Stdout, i18n.T(env.Lang, "clean.journal", r.Journal))
-	if o.report != "" {
-		a = clean.Refresh(ctx, a, r, analysis.Options{})
-		f, err := os.Create(suffixed(o.report, tag, many))
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		return report.WriteHTML(f, report.Build(a, report.Options{Lang: env.Lang, Cleanup: Summary(r)}))
-	}
+	fmt.Fprintln(env.Stdout, i18n.T(env.Lang, "clean.exported", out, len(sel2.Items), units.Bytes(sel2.Alloc(), env.Lang)))
+	fmt.Fprintln(env.Stdout, i18n.T(env.Lang, "clean.export_hint", out))
 	return nil
-}
-
-// Summary converts a cleanup result for the reports.
-func Summary(r *clean.Result) *report.CleanupSummary {
-	if r == nil {
-		return nil
-	}
-	s := &report.CleanupSummary{Journal: r.Journal, Done: r.Done, Failed: r.Failed, Skipped: r.Skipped, Freed: r.Freed}
-	for k, e := range r.Entries {
-		if k >= 1000 {
-			break
-		}
-		if e.Action == "plan" || e.Action == "end" {
-			continue
-		}
-		res := e.Result
-		if e.Reason != "" {
-			res += " (" + e.Reason + ")"
-		}
-		s.Entries = append(s.Entries, report.CleanupEntry{Time: e.Time.Format("15:04:05"), Action: e.Action, Path: e.Path, Size: e.Size, Mode: e.Mode, Result: res, Detail: firstLine(e.Detail)})
-	}
-	return s
-}
-
-func firstLine(s string) string {
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		return s[:i]
-	}
-	return s
 }
 
 func printPlan(env *Env, p *clean.Plan) {

@@ -9,7 +9,6 @@ import (
 
 	"github.com/maxb1906/cadastre/internal/analysis"
 	"github.com/maxb1906/cadastre/internal/clean"
-	"github.com/maxb1906/cadastre/internal/cli"
 	"github.com/maxb1906/cadastre/internal/engine"
 	"github.com/maxb1906/cadastre/internal/i18n"
 	"github.com/maxb1906/cadastre/internal/volume"
@@ -215,87 +214,22 @@ func (a *App) PlanMulti(req MultiRequest) (*MultiPlanView, error) {
 	return v, nil
 }
 
-// ExecuteMulti runs the plans of a multi-disk screen volume by volume, into
-// one journal. Events: "clean:progress" (with root), "clean:done" (totals
-// plus per-volume results), "clean:error". Canceling stops between two items
-// and skips the remaining volumes.
-func (a *App) ExecuteMulti(id string, confirmOrange, restorePoint bool) error {
+// ExportMulti exports the plans of a multi-disk screen, one selection per
+// volume, for Purge.
+func (a *App) ExportMulti(id string, confirmOrange bool) (string, error) {
 	a.clean.mu.Lock()
 	mp := a.clean.multi[id]
+	var plans []*clean.Plan
+	if mp != nil {
+		for _, pid := range mp.plans {
+			if p := a.clean.plans[pid]; p != nil {
+				plans = append(plans, p)
+			}
+		}
+	}
 	a.clean.mu.Unlock()
-	if mp == nil {
-		return errors.New(i18n.T(a.lang, "clean.reason.not_prepared"))
+	if mp == nil || len(plans) == 0 {
+		return "", errors.New(i18n.T(a.lang, "clean.reason.not_prepared"))
 	}
-	ctx, err := a.beginClean()
-	if err != nil {
-		return err
-	}
-	go func() {
-		defer a.endClean()
-		j, err := clean.OpenJournal("")
-		if err != nil {
-			wruntime.EventsEmit(a.ctx, "clean:error", err.Error())
-			return
-		}
-		defer j.Close()
-		total := map[string]any{"done": 0, "failed": 0, "skipped": 0, "freed": uint64(0), "canceled": false, "journal": j.Path()}
-		var disks []map[string]any
-		var entries []any
-		var freeBefore, freeAfter uint64
-		for k, root := range mp.roots {
-			if ctx.Err() != nil {
-				total["canceled"] = true
-				break
-			}
-			a.clean.mu.Lock()
-			p := a.clean.plans[mp.plans[k]]
-			a.clean.mu.Unlock()
-			d := a.multiDisk(root)
-			if p == nil || d == nil || d.an == nil {
-				continue
-			}
-			before := d.an.Result.Volume.Free
-			r, fresh, err := a.runPlan(ctx, p, d.an, j, confirmOrange, restorePoint, root)
-			if err != nil {
-				disks = append(disks, map[string]any{"root": root, "error": err.Error()})
-				continue
-			}
-			e := clean.EstimateReclaim(fresh, clean.Env{Admin: volume.IsAdmin()})
-			a.mu.Lock()
-			d.an, d.est = fresh, &e
-			// The main view of this volume is now out of date: show the
-			// cleaned one.
-			if a.cur != nil && a.cur.Result.Volume.Root == root {
-				a.cur = fresh
-			}
-			a.mu.Unlock()
-			a.clean.mu.Lock()
-			a.clean.last = r
-			delete(a.clean.plans, mp.plans[k])
-			a.clean.mu.Unlock()
-			after := fresh.Result.Volume.Free
-			freeBefore += before
-			freeAfter += after
-			total["done"] = total["done"].(int) + r.Done
-			total["failed"] = total["failed"].(int) + r.Failed
-			total["skipped"] = total["skipped"].(int) + r.Skipped
-			total["freed"] = total["freed"].(uint64) + r.Freed
-			if r.Canceled {
-				total["canceled"] = true
-			}
-			disks = append(disks, map[string]any{"root": root, "done": r.Done, "failed": r.Failed, "skipped": r.Skipped, "freed": r.Freed,
-				"freeBefore": before, "freeAfter": after, "canceled": r.Canceled})
-			for _, en := range cli.Summary(r).Entries {
-				if len(entries) < 1000 {
-					entries = append(entries, en)
-				}
-			}
-		}
-		a.clean.mu.Lock()
-		delete(a.clean.multi, id)
-		a.clean.mu.Unlock()
-		total["freeBefore"], total["freeAfter"], total["entries"], total["disks"] = freeBefore, freeAfter, entries, disks
-		wruntime.EventsEmit(a.ctx, "clean:done", total)
-	}()
-	return nil
+	return a.saveSelections(plans, confirmOrange)
 }

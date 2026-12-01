@@ -1,6 +1,6 @@
 # Cadastre
 
-Analyseur d'empreinte disque et de fichiers fantômes pour Windows. Même famille qu'Arpent, Aplomb et Jalon.
+Analyseur d'empreinte disque et de fichiers fantômes pour Windows (suite d'audit Géomètre, lecture seule). Même famille qu'Arpent, Aplomb et Jalon.
 **Référence : docs/cadrage.md.** À lire avant toute tâche. En cas de doute, le cadrage fait foi.
 
 ## Conventions
@@ -21,7 +21,8 @@ Analyseur d'empreinte disque et de fichiers fantômes pour Windows. Même famill
 
 ## Règles impératives
 - Index en Structure of Arrays, sans pointeur dans les tableaux. Objectif : ≤ 64 octets par entrée.
-- Nettoyage : simulation par défaut, corbeille par défaut, revalidation juste avant suppression, liste noire en dur,
-  aucune suppression des règles 🔴, journal JSONL (cadrage § 5 bis). Aucun raccourci sur ces points.
+- **Lecture seule stricte** (réorganisation des suites, 2026-12) : Cadastre ne supprime rien. Le nettoyage passe par
+  **Purge** (suite Établi) : Cadastre exporte une sélection revérifiée (`cadastre select`, format `socle/cleanup`), liste
+  noire en dur conservée, règles 🔴 jamais exportées (seule leur action officielle, sous confirmation).
 - Avancer jalon par jalon (cadrage § 10) : un jalon = une branche + des commits atomiques.
   Montre le plan avant de coder chaque jalon.

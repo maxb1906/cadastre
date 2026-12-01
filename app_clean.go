@@ -1,10 +1,10 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"os"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,20 +19,12 @@ import (
 	"github.com/maxb1906/cadastre/internal/volume"
 )
 
-// cleanState holds the cleanup plans of the session.
+// cleanState holds the cleanup plans of the session. Cadastre never deletes
+// anything: a plan is checked on the disk then exported for Purge.
 type cleanState struct {
-	mu      sync.Mutex
-	plans   map[string]*clean.Plan
-	multi   map[string]*multiPlan
-	last    *clean.Result
-	cancel  context.CancelFunc
-	running bool
-}
-
-func (a *App) cleanupSummary() *report.CleanupSummary {
-	a.clean.mu.Lock()
-	defer a.clean.mu.Unlock()
-	return cli.Summary(a.clean.last)
+	mu    sync.Mutex
+	plans map[string]*clean.Plan
+	multi map[string]*multiPlan
 }
 
 // CleanRequest is the selection sent by the interface.
@@ -186,138 +178,42 @@ func itoa(n int) string {
 	return report.Itoa(n)
 }
 
-// ExecuteClean runs a simulated plan asynchronously. Events: "clean:progress",
-// "clean:done" (result), "clean:error".
-func (a *App) ExecuteClean(planID string, confirmOrange, restorePoint bool) error {
-	a.clean.mu.Lock()
-	p := a.clean.plans[planID]
-	a.clean.mu.Unlock()
-	if p == nil {
-		return errors.New(i18n.T(a.lang, "clean.reason.not_prepared"))
-	}
-	ctx, err := a.beginClean()
-	if err != nil {
-		return err
-	}
-	go func() {
-		defer a.endClean()
-		j, err := clean.OpenJournal("")
-		if err != nil {
-			wruntime.EventsEmit(a.ctx, "clean:error", err.Error())
-			return
-		}
-		defer j.Close()
-		cur, err := a.current()
-		if err != nil {
-			wruntime.EventsEmit(a.ctx, "clean:error", err.Error())
-			return
-		}
-		freeBefore := cur.Result.Volume.Free
-		r, fresh, err := a.runPlan(ctx, p, cur, j, confirmOrange, restorePoint, "")
-		if err != nil {
-			wruntime.EventsEmit(a.ctx, "clean:error", err.Error())
-			return
-		}
-		a.mu.Lock()
-		a.cur = fresh
-		a.mu.Unlock()
-		a.clean.mu.Lock()
-		a.clean.last = r
-		delete(a.clean.plans, planID)
-		a.clean.mu.Unlock()
-		wruntime.EventsEmit(a.ctx, "clean:done", map[string]any{
-			"done": r.Done, "failed": r.Failed, "skipped": r.Skipped, "freed": r.Freed, "canceled": r.Canceled,
-			"journal": r.Journal, "freeBefore": freeBefore, "freeAfter": fresh.Result.Volume.Free, "entries": cli.Summary(r).Entries,
-		})
-	}()
-	return nil
-}
-
-// beginClean marks a cleanup as running and returns its cancelable context.
-func (a *App) beginClean() (context.Context, error) {
-	a.clean.mu.Lock()
-	defer a.clean.mu.Unlock()
-	if a.clean.running {
-		return nil, errors.New(i18n.T(a.lang, "gui.busy"))
-	}
-	ctx, cancel := context.WithCancel(a.ctx)
-	a.clean.cancel = cancel
-	a.clean.running = true
-	return ctx, nil
-}
-
-func (a *App) endClean() {
-	a.clean.mu.Lock()
-	defer a.clean.mu.Unlock()
-	if a.clean.cancel != nil {
-		a.clean.cancel()
-	}
-	a.clean.running = false
-}
-
-// runPlan executes one prepared plan into journal j, emitting
-// "clean:progress" (tagged with root when several volumes are cleaned), and
-// returns the result with the analysis brought up to date (removed entries,
-// rescanned zones).
-func (a *App) runPlan(ctx context.Context, p *clean.Plan, cur *analysis.Analysis, j *clean.Journal, confirmOrange, restorePoint bool, root string) (*clean.Result, *analysis.Analysis, error) {
-	var last time.Time
-	r, err := clean.Execute(ctx, p, clean.OSFS{}, j, clean.Options{
-		ConfirmOrange: confirmOrange,
-		RestorePoint:  restorePoint,
-		Running: func() map[string]bool {
-			m, _ := sysinfo.RunningProcesses()
-			return m
-		},
-		Progress: func(pr clean.Progress) {
-			if time.Since(last) > 80*time.Millisecond || pr.Done == pr.Total {
-				last = time.Now()
-				wruntime.EventsEmit(a.ctx, "clean:progress", map[string]any{"done": pr.Done, "total": pr.Total, "freed": pr.Freed, "path": pr.Path, "root": root})
-			}
-		},
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-	return r, clean.Refresh(ctx, cur, r, analysis.Options{}), nil
-}
-
-// CancelClean stops the cleanup between two items.
-func (a *App) CancelClean() {
-	a.clean.mu.Lock()
-	defer a.clean.mu.Unlock()
-	if a.clean.cancel != nil {
-		a.clean.cancel()
-	}
-}
-
-// ExportScript writes the PowerShell script of a plan (dialog).
-func (a *App) ExportScript(planID string) (string, error) {
+// ExportSelection writes the checked plan as a cleanup selection for Purge
+// (socle/cleanup), through a save dialog, and returns the path. Orange
+// items and official actions are only exported with the explicit
+// confirmation.
+func (a *App) ExportSelection(planID string, confirmOrange bool) (string, error) {
 	a.clean.mu.Lock()
 	p := a.clean.plans[planID]
 	a.clean.mu.Unlock()
 	if p == nil {
 		return "", errors.New(i18n.T(a.lang, "clean.reason.not_prepared"))
 	}
+	return a.saveSelections([]*clean.Plan{p}, confirmOrange)
+}
+
+// saveSelections asks for the file and writes one selection per volume
+// (suffix _C, _D… when several volumes are exported together).
+func (a *App) saveSelections(plans []*clean.Plan, confirmOrange bool) (string, error) {
 	path, err := wruntime.SaveFileDialog(a.ctx, wruntime.SaveDialogOptions{
-		Title:           i18n.T(a.lang, "clean.script"),
-		DefaultFilename: "cadastre-" + time.Now().Format("20060102-1504") + ".ps1",
-		Filters:         []wruntime.FileFilter{{DisplayName: "PowerShell (*.ps1)", Pattern: "*.ps1"}},
+		Title:           i18n.T(a.lang, "clean.export"),
+		DefaultFilename: "cadastre-selection-" + time.Now().Format("20060102-1504") + ".json",
+		Filters:         []wruntime.FileFilter{{DisplayName: "JSON (*.json)", Pattern: "*.json"}},
 	})
 	if err != nil || path == "" {
 		return "", err
 	}
-	f, err := os.Create(path)
-	if err != nil {
-		return "", err
+	host, _ := os.Hostname()
+	var written []string
+	for _, p := range plans {
+		out := path
+		if len(plans) > 1 {
+			out = strings.TrimSuffix(path, ".json") + "_" + strings.TrimRight(strings.ReplaceAll(p.Root, ":", ""), `\/`) + ".json"
+		}
+		if err := clean.ToSelection(p, host, cli.Version, confirmOrange).Save(out); err != nil {
+			return "", err
+		}
+		written = append(written, out)
 	}
-	defer f.Close()
-	if err := clean.WriteScript(f, p, a.lang); err != nil {
-		return "", err
-	}
-	return path, f.Close()
-}
-
-// OpenJournalFolder shows the journal folder.
-func (a *App) OpenJournalFolder() {
-	openPath(clean.DefaultDir())
+	return strings.Join(written, ", "), nil
 }

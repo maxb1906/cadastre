@@ -5,6 +5,16 @@ package i18n
 // pour Purge (réorganisation des suites) ; repli sur l'anglais.
 func init() {
 	add("nl", map[string]string{
+		"cli.cmd.clean":        "bereidt een opruimselectie voor Purge voor (Cadastre verwijdert niets)",
+		"cli.clean.usage":      "Gebruik: cadastre select C: --rule temp [--rule iis-logs] [--path C:\\map] [--older-than 30d] [--out selectie.json]\n         cadastre select --suggested C: D: [--yes-orange] [--permanent] [--out selectie.json]",
+		"cli.flag.selout":      "te schrijven selectiebestand (standaard: cadastre-selection.json)",
+		"clean.export":         "De selectie exporteren voor Purge",
+		"clean.export_now":     "Exporteren voor Purge (%s)",
+		"clean.exported_gui":   "Selectie geëxporteerd: %s — open ze met Purge (\"Een Cadastre-selectie importeren\") of de Établi-console.",
+		"clean.purge_note":     "Cadastre verwijdert niets: de selectie, opnieuw gecontroleerd op de schijf, wordt uitgevoerd door Purge (herstelpunt, prullenbak, logboek).",
+		"clean.moved_to_purge": "Cadastre verwijdert niets meer: exporteer de selectie (cadastre select … --out sel.json) en voer ze daarna uit met Purge (purge plan --cadastre sel.json, daarna purge apply).",
+		"clean.exported":       "Selectie geëxporteerd: %s (%d element(en), %s).",
+		"clean.export_hint":    "Opruimen: purge plan --cadastre %s (simulatie), daarna purge apply --apply. Of vanuit de Établi-console, profiel \"Opruimen\".",
 		"app.tagline":          "analyse van schijfgebruik en spookbestanden",
 		"check.common":         "  Gemeenschappelijke bestanden: %s",
 		"check.files":          "  A: %s bestanden, %s   |   C: %s bestanden, %s",

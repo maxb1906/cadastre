@@ -294,7 +294,7 @@ func (a *App) Export(kind string) (string, error) {
 		return "", err
 	}
 	defer f.Close()
-	opt := report.Options{Lang: a.lang, Cleanup: a.cleanupSummary(), Reclaim: a.reclaim(cur)}
+	opt := report.Options{Lang: a.lang, Reclaim: a.reclaim(cur)}
 	switch kind {
 	case "html":
 		err = report.WriteHTML(f, report.Build(cur, opt))

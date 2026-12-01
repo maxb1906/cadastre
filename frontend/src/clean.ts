@@ -3,10 +3,9 @@
 // (dry-run with live checks), explicit confirmation, progress, result.
 // Every safeguard is enforced in Go; this file only presents it.
 import * as App from '../wailsjs/go/main/App';
-import { EventsOn } from '../wailsjs/runtime/runtime';
 import { t } from './i18n';
 import { bytes, count, h } from './format';
-import { state, toast, errorMsg, renderPanel, navigate, refreshMain, contextMenu } from './main';
+import { state, toast, errorMsg, renderPanel, navigate, contextMenu } from './main';
 
 interface Manual {
   path: string;
@@ -295,7 +294,8 @@ export interface ConfirmSection {
 
 export interface ConfirmOptions {
   mode: string;
-  run: (confirmOrange: boolean, restorePoint: boolean) => Promise<void>;
+  /** Exports the selection for Purge; returns the written path(s). */
+  run: (confirmOrange: boolean) => Promise<string>;
   resimPermanent: () => void;
 }
 
@@ -303,7 +303,7 @@ function showPlan(plan: any, resimPermanent: () => void) {
   showConfirm([{ plan }], {
     mode: plan.mode,
     resimPermanent,
-    run: (orange, restore) => App.ExecuteClean(plan.id, orange, restore),
+    run: (orange) => App.ExportSelection(plan.id, orange),
   });
 }
 
@@ -319,8 +319,6 @@ export function showConfirm(sections: ConfirmSection[], opt: ConfirmOptions) {
   const all = sections.flatMap((s) => (s.plan.actions ?? []) as any[]);
 
   const orange = h('input', { type: 'checkbox' }) as HTMLInputElement;
-  const restore = h('input', { type: 'checkbox' }) as HTMLInputElement;
-  restore.checked = true;
   const run = h('button', { class: 'btn danger' }) as HTMLButtonElement;
   const total = h('b', { class: 'big' });
   const partial = h('div', { class: 'small warn' });
@@ -332,9 +330,7 @@ export function showConfirm(sections: ConfirmSection[], opt: ConfirmOptions) {
     list.replaceChildren();
     for (const s of sections) {
       if (s.title) {
-        const script = h('button', { class: 'btn tiny ghost', title: t('clean.script') }, '📜 .ps1');
-        script.onclick = () => exportScript(s.plan.id);
-        list.append(h('div', { class: 'disk-head' }, h('b', {}, '💽 ' + s.title), h('span', { class: 'spacer' }), script));
+        list.append(h('div', { class: 'disk-head' }, h('b', {}, '💽 ' + s.title)));
       }
       const actions: any[] = s.plan.actions ?? [];
       if (!actions.length) list.append(h('div', { class: 'muted small pad' }, t('clean.nothing_doable')));
@@ -357,7 +353,7 @@ export function showConfirm(sections: ConfirmSection[], opt: ConfirmOptions) {
     const sum = all.reduce((x, a) => x + a.bytes, 0);
     total.textContent = bytes(bytesNow);
     partial.textContent = bytesNow < sum ? t('clean.to_free_partial', bytes(sum)) : '';
-    run.textContent = '🧹 ' + (doable ? t('clean.run_now', bytes(bytesNow)) : t('clean.run_nothing'));
+    run.textContent = '📤 ' + (doable ? t('clean.export_now', bytes(bytesNow)) : t('clean.run_nothing'));
     run.disabled = !doable;
   };
   orange.onchange = render;
@@ -366,9 +362,10 @@ export function showConfirm(sections: ConfirmSection[], opt: ConfirmOptions) {
   cancel.onclick = close;
   run.onclick = async () => {
     try {
-      await opt.run(orange.checked, restore.checked);
+      const p = await opt.run(orange.checked);
+      if (!p) return; // dialogue annulé
       close();
-      showRunning();
+      toast(t('clean.exported_gui', p), 'ok');
     } catch (e) {
       toast(errorMsg(e), 'error');
     }
@@ -386,14 +383,8 @@ export function showConfirm(sections: ConfirmSection[], opt: ConfirmOptions) {
   }
   const foot = h('div', { class: 'foot' },
     all.some((a) => a.risk === 'orange') ? h('label', { class: 'opt warnbox' }, orange, ' ' + t('clean.confirm_orange')) : '',
-    all.some((a) => a.restorePoint) ? h('label', { class: 'opt' }, restore, ' ' + t('clean.restore_point')) : '',
+    h('div', { class: 'small muted' }, t('clean.purge_note')),
     h('span', { class: 'spacer' }));
-  // Volume sections carry their own script button.
-  if (sections.length === 1 && !sections[0].title) {
-    const script = h('button', { class: 'btn' }, '📜 ' + t('clean.script'));
-    script.onclick = () => exportScript(sections[0].plan.id);
-    foot.append(script);
-  }
   foot.append(cancel, run);
 
   modal.append(
@@ -410,14 +401,6 @@ export function showConfirm(sections: ConfirmSection[], opt: ConfirmOptions) {
   document.body.append(overlay);
 }
 
-async function exportScript(planID: string) {
-  try {
-    const p = await App.ExportScript(planID);
-    if (p) toast(t('ui.saved', p), 'ok');
-  } catch (e) {
-    toast(errorMsg(e), 'error');
-  }
-}
 
 function actionRow(a: any, items: any[], active: boolean): HTMLElement {
   const official = a.kind === 'official';
@@ -448,62 +431,6 @@ function actionRow(a: any, items: any[], active: boolean): HTMLElement {
   }
   return d;
 }
-
-let runOverlay: HTMLElement | null = null;
-
-export function showRunning() {
-  const stop = h('button', { class: 'btn' }, t('ui.cancel'));
-  stop.onclick = () => App.CancelClean();
-  runOverlay = h('div', { class: 'overlay' },
-    h('div', { class: 'progress-box' },
-      h('div', { class: 'spinner' }),
-      h('h2', {}, t('clean.running')),
-      h('div', { class: 'meter big' }, h('span', { id: 'cbar', style: 'width:0%' })),
-      h('div', { id: 'ctext', class: 'muted path' }, ''),
-      stop));
-  document.body.append(runOverlay);
-}
-
-EventsOn('clean:progress', (p: any) => {
-  const bar = document.getElementById('cbar');
-  const txt = document.getElementById('ctext');
-  if (bar) bar.style.width = (100 * p.done) / Math.max(1, p.total) + '%';
-  if (txt) txt.textContent = (p.root ? p.root + ' · ' : '') + `${count(p.done)} / ${count(p.total)} · ${bytes(p.freed)} — ${p.path}`;
-});
-
-EventsOn('clean:error', (msg: string) => {
-  runOverlay?.remove();
-  toast(t('ui.error') + ' : ' + msg, 'error');
-});
-
-EventsOn('clean:done', async (r: any) => {
-  runOverlay?.remove();
-  sel.rules.clear();
-  sel.entries.clear();
-  const journal = h('button', { class: 'btn' }, '📒 ' + r.journal);
-  journal.onclick = () => App.OpenJournalFolder();
-  const ok = h('button', { class: 'btn primary' }, t('clean.close'));
-  const overlay = h('div', { class: 'overlay' });
-  const tbl = h('table', { class: 'tbl' });
-  for (const e of (r.entries ?? []).slice(0, 500)) {
-    tbl.append(h('tr', {}, h('td', { class: 'small muted' }, e.time), h('td', {}, e.action), h('td', { class: 'path' }, e.path), h('td', { class: 'num' }, e.size ? bytes(e.size) : ''), h('td', { class: 'small' }, e.result)));
-  }
-  overlay.append(h('div', { class: 'modal' },
-    h('h2', {}, t('clean.done_title')),
-    h('p', {}, h('b', {}, t('clean.result', r.done, r.failed, r.skipped, bytes(r.freed)))),
-    r.freeBefore ? h('p', { class: 'muted' }, t('clean.freed_real', bytes(r.freeBefore), bytes(r.freeAfter))) : '',
-    r.canceled ? h('p', { class: 'warn' }, t('clean.canceled_note')) : '',
-    ...(r.disks ?? []).map((d: any) => h('div', { class: 'small disk-result' }, h('b', {}, '💽 ' + d.root + ' : '),
-      d.error ? h('span', { class: 'warn' }, d.error) : t('clean.result', d.done, d.failed, d.skipped, bytes(d.freed)) + ' · ' + t('clean.freed_real', bytes(d.freeBefore), bytes(d.freeAfter)))),
-    h('div', { class: 'scroll' }, tbl),
-    h('div', { class: 'foot' }, journal, h('span', { class: 'spacer' }), ok)));
-  ok.onclick = () => overlay.remove();
-  document.body.append(overlay);
-  // Refresh the screen the cleanup was started from.
-  if (cleanHooks.afterDone) await cleanHooks.afterDone();
-  else await refreshMain();
-  updateCount();
-});
 
 /** cleanHooks lets another screen (multi-disk) take over after a cleanup. */
 export const cleanHooks = { afterDone: null as null | (() => Promise<void>) };

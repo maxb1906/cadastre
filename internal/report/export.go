@@ -164,8 +164,5 @@ func WriteMarkdown(w io.Writer, d *Data) error {
 		}
 		fmt.Fprintf(w, "| %s | %s | `%s` |\n", b(f.Alloc), n(f.Files), esc(f.Path))
 	}
-	if c := d.Cleanup; c != nil {
-		fmt.Fprintf(w, "\n## %s\n\n%s\n", p.T("rep.cleanup"), p.T("rep.cleanup.summary", c.Done, c.Failed, c.Skipped, b(c.Freed)))
-	}
 	return nil
 }

@@ -22,17 +22,11 @@ type Expectation struct {
 	Reparse bool
 }
 
-// FS is the file system access used by the cleaner (Windows API, or os
-// elsewhere; a fake in tests).
+// FS is the read-only file system access used to check a selection right
+// before exporting it (Windows API, or os elsewhere; a fake in tests).
+// Cadastre never deletes anything: the cleanup itself is done by Purge.
 type FS interface {
 	Stat(path string) (Info, error)
-	// DeleteVerified deletes path permanently after checking, on the same
-	// open handle when the platform allows it, that it still matches exp.
-	// Folders must be empty; reparse points are deleted themselves.
-	DeleteVerified(path string, exp Expectation) error
-	// Recycle sends paths to the recycle bin and returns the errors of the
-	// paths that could not be recycled.
-	Recycle(paths []string) map[string]error
 }
 
 // Errors returned by FS implementations.

@@ -27,28 +27,6 @@ func (OSFS) Stat(path string) (Info, error) {
 	}, nil
 }
 
-func (f OSFS) DeleteVerified(path string, exp Expectation) error {
-	info, err := f.Stat(path)
-	if err != nil {
-		return err
-	}
-	if err := Check(info, exp); err != nil {
-		return err
-	}
-	if info.Dir {
-		return mapErr(syscall.Rmdir(path))
-	}
-	return mapErr(syscall.Unlink(path)) // removes a symlink itself, not its target
-}
-
-func (OSFS) Recycle(paths []string) map[string]error {
-	out := map[string]error{}
-	for _, p := range paths {
-		out[p] = ErrNoRecycle
-	}
-	return out
-}
-
 func mapErr(err error) error {
 	switch {
 	case err == nil:

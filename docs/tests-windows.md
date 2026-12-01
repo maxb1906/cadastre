@@ -52,44 +52,24 @@ go test ./internal/engine ./internal/clean -run Integration -v
 .\scripts\new-testvhd.ps1 -Letter T -Remove
 ```
 
-`TestIntegrationClean` supprime de vrais fichiers sur `T:` uniquement, avec les deux moteurs et les deux modes (corbeille et définitif). Il vérifie qu'un fichier modifié après la simulation n'est pas supprimé, que la cible d'une jonction est conservée et qu'un fichier en lecture seule est supprimé en mode définitif.
+## 5. Sélection de nettoyage (Cadastre ne supprime plus rien)
 
-## 5. Nettoyage (sur le volume de test d'abord)
+Depuis la réorganisation des suites, Cadastre (suite d'audit) est **strictement en lecture seule** : il prépare et
+revérifie une sélection, l'exporte, et **Purge** (suite Établi) l'exécute avec ses garde-fous.
 
 ```powershell
-.\cadastre.exe clean --list-rules | Out-Host
-.\cadastre.exe clean T: --rule temp | Out-Host                                     # simulation : « mode définitif requis »
-.\cadastre.exe clean T: --rule temp --permanent --script $env:TEMP\t.ps1 | Out-Host
-powershell -File $env:TEMP\t.ps1                                                   # le script, en simulation
-.\cadastre.exe clean T: --rule temp --permanent --apply | Out-Host                 # demande « oui »
-Get-Content ".\cadastre-data\journal\$(Get-Date -f yyyy-MM-dd).jsonl" -Tail 5   # à côté de cadastre.exe
-.\cadastre.exe clean T: --path T:\data\notes.txt --apply --yes-orange | Out-Host  # corbeille → vérifier la Corbeille ; big.bin a un lien dur : message explicite
+.\cadastre.exe select --list-rules | Out-Host
+.\cadastre.exe select T: --rule temp --permanent --out $env:TEMP\sel.json | Out-Host   # sélection revérifiée, rien supprimé
+.\cadastre.exe clean T: --rule temp --apply                                           # refusé (code 7) : renvoi vers Purge
+.\outils\purge.exe plan --cadastre $env:TEMP\sel.json --out $env:TEMP\p | Out-Host   # simulation Purge
+.\outils\purge.exe apply --plan $env:TEMP\p\plan.json --apply                         # exécution (corbeille, journal)
 ```
 
 Dans la GUI (relevé de `T:`) :
-1. Onglet **À nettoyer** : cocher une règle 🟢, choisir Corbeille, *Nettoyage* → l'écran liste chaque action concrète → *Supprimer maintenant*. Vérifier la Corbeille Windows et le journal.
-2. Carte **Récupérable** : le chiffre ne compte que ce qu'un nettoyage libère vraiment. `hiberfil.sys` (powercfg), les disques virtuels (Optimize-VHD) et les journaux d'événements (wevtutil) n'y sont plus, et sans droits admin les zones système en sont exclues. Un clic coche les règles qui composent le chiffre et ouvre l'écran de nettoyage. En mode **définitif** avec la case orange cochée, le total de l'écran doit être **égal** au chiffre de la carte. La ligne « dont X en mode définitif uniquement » de la carte correspond à ce qui manque en mode Corbeille. Sans la case orange, les actions orange sont grisées et le total le dit. En mode Corbeille, les temporaires sont écartés et un bandeau propose *Passer en mode définitif* : vérifier qu'ils sont alors inclus.
-3. Sans cocher la confirmation orange, lancer : seuls les éléments 🟢 sont supprimés, les 🟠 apparaissent « ignorés » dans le résultat et le journal.
-
-### Nettoyage multi-disques
-
-GUI, en administrateur : sur l'accueil, cocher `T:` et un second volume (une clé USB ou un VHDX de plus), puis *Nettoyer les disques cochés*.
-1. Les disques sont relevés l'un après l'autre (barre globale, « Disque 1 / 2 »). *Annuler* pendant le relevé ramène à l'accueil.
-2. Écran multi-disques : une carte par disque avec son chiffre réellement récupérable. Les règles vertes avec un gain réel sont cochées d'office. Les règles orange et les actions officielles sont décochées. Les actions sans gain garanti (VHDX, journaux, hiberfil) affichent leur taille en grisé et ne comptent pas dans le total. Un disque illisible affiche « Relevé impossible » sans bloquer les autres.
-3. *Nettoyage* : l'écran de confirmation présente une section par disque, chacune avec son bouton `.ps1`. Le total suit la case orange. *Supprimer maintenant* traite les disques l'un après l'autre, et la progression affiche le disque en cours.
-4. Résultat : une ligne par disque (libéré, espace libre avant → après) et un seul journal. L'écran multi-disques se met à jour. Si l'un des disques était ouvert dans la vue principale, *Nouveau relevé* puis ce disque doit montrer l'état nettoyé.
-
-CLI :
-
-```powershell
-.\cadastre.exe clean --suggested T: U: | Out-Host                       # simulation, une section par volume
-.\cadastre.exe clean --suggested T: U: --permanent --apply | Out-Host   # demande « oui » pour chaque volume
-.\cadastre.exe clean --suggested T: --script $env:TEMP\s.ps1          # un seul volume : pas de suffixe
-```
-
-Actions officielles (sur C:, avec prudence) :
-`cadastre clean C: --rule delivery-optimization --official --apply` lance `Delete-DeliveryOptimizationCache`.
-`--rule component-store --official --restore-point --apply` lance DISM et peut prendre plusieurs minutes.
+1. Onglet **À nettoyer** : cocher une règle 🟢 → l'écran liste chaque action concrète → *Exporter pour Purge* ouvre un
+   dialogue d'enregistrement ; aucun fichier n'est supprimé. Sans la case orange, les éléments 🟠 ne sont pas exportés.
+2. Multi-disques : *Exporter pour Purge* écrit un fichier par volume (`…_T.json`, `…_U.json`).
+3. Vérifier que le volume est inchangé après l'export (aucune entrée dans la Corbeille).
 
 ## 6. Cas particuliers à vérifier
 

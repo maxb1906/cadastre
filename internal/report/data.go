@@ -57,27 +57,6 @@ type FindingData struct {
 	Unavailable bool          `json:"envUnavailable,omitempty"`
 }
 
-// CleanupEntry is a line of the cleanup journal summarized in a report.
-type CleanupEntry struct {
-	Time   string `json:"time"`
-	Action string `json:"action"`
-	Path   string `json:"path"`
-	Size   uint64 `json:"size"`
-	Mode   string `json:"mode"`
-	Result string `json:"result"`
-	Detail string `json:"detail,omitempty"`
-}
-
-// CleanupSummary summarizes a cleanup session.
-type CleanupSummary struct {
-	Journal string         `json:"journal"`
-	Done    int            `json:"done"`
-	Failed  int            `json:"failed"`
-	Skipped int            `json:"skipped"`
-	Freed   uint64         `json:"freed"`
-	Entries []CleanupEntry `json:"entries"`
-}
-
 // Data is the content of a report, shared by HTML, Markdown and JSON.
 type Data struct {
 	Tool         string                  `json:"tool"`
@@ -101,7 +80,6 @@ type Data struct {
 	TopFiles             []Item          `json:"topFiles"`
 	TopDirs              []Item          `json:"topFolders"`
 	Extensions           []index.ExtStat `json:"extensions"`
-	Cleanup              *CleanupSummary `json:"cleanup,omitempty"`
 	Treemap              *view.Node      `json:"-"`
 }
 
@@ -111,7 +89,6 @@ type Options struct {
 	Top          int // rows of the top tables (default 50)
 	FindingItems int // items listed per finding (default 50)
 	TreemapNodes int // default 5000
-	Cleanup      *CleanupSummary
 	// Reclaim is the precomputed estimate (computed when nil).
 	Reclaim *clean.Reclaim
 }
@@ -155,7 +132,7 @@ func Build(a *analysis.Analysis, opt Options) *Data {
 	d := &Data{
 		Tool: "Cadastre", Version: Version, Generated: a.At, Lang: opt.Lang,
 		Volume: r.Volume, Engine: r.Engine, Started: r.Started, DurationSec: r.Duration.Seconds(),
-		Admin: r.Admin, FromSnapshot: r.FromSnapshot, Totals: ix.Totals(), Recon: a.Recon, Cleanup: opt.Cleanup,
+		Admin: r.Admin, FromSnapshot: r.FromSnapshot, Totals: ix.Totals(), Recon: a.Recon,
 	}
 	for _, w := range r.Warnings {
 		d.Warnings = append(d.Warnings, p.T(w.Key, w.Args...))
