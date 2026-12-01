@@ -1,5 +1,5 @@
-// Package units formats sizes, counts and durations for humans, in French or
-// English.
+// Package units formats sizes, counts and durations for humans, in French,
+// Dutch or English (Dutch: English unit names, decimal comma, dot thousands).
 package units
 
 import (
@@ -36,7 +36,7 @@ func Bytes(n uint64, lang string) string {
 	default:
 		s = strconv.FormatFloat(v, 'f', 2, 64)
 	}
-	if lang == "fr" {
+	if lang == "fr" || lang == "nl" {
 		s = strings.Replace(s, ".", ",", 1)
 	}
 	return s + " " + u[k]
@@ -46,8 +46,11 @@ func Bytes(n uint64, lang string) string {
 func Count(n uint64, lang string) string {
 	s := strconv.FormatUint(n, 10)
 	sep := ","
-	if lang == "fr" {
+	switch lang {
+	case "fr":
 		sep = " " // narrow no-break space
+	case "nl":
+		sep = "."
 	}
 	var b strings.Builder
 	pre := len(s) % 3
@@ -69,8 +72,11 @@ func Percent(part, total uint64, lang string) string {
 		return "–"
 	}
 	s := strconv.FormatFloat(100*float64(part)/float64(total), 'f', 1, 64)
-	if lang == "fr" {
+	switch lang {
+	case "fr":
 		return strings.Replace(s, ".", ",", 1) + " %"
+	case "nl":
+		return strings.Replace(s, ".", ",", 1) + "%"
 	}
 	return s + "%"
 }
@@ -79,7 +85,7 @@ func Percent(part, total uint64, lang string) string {
 func Duration(d time.Duration, lang string) string {
 	if d < time.Minute {
 		s := strconv.FormatFloat(d.Seconds(), 'f', 1, 64)
-		if lang == "fr" {
+		if lang == "fr" || lang == "nl" {
 			s = strings.Replace(s, ".", ",", 1)
 		}
 		return s + " s"

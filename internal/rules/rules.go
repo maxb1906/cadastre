@@ -43,13 +43,17 @@ const (
 // Text is a message in French and English.
 type Text struct {
 	FR string `yaml:"fr" json:"fr"`
+	NL string `yaml:"nl,omitempty" json:"nl,omitempty"`
 	EN string `yaml:"en" json:"en"`
 }
 
-// In returns the text in lang.
+// In returns the text in lang (Dutch falls back to English, then French).
 func (t Text) In(lang string) string {
 	if lang == "fr" && t.FR != "" {
 		return t.FR
+	}
+	if lang == "nl" && t.NL != "" {
+		return t.NL
 	}
 	if t.EN != "" {
 		return t.EN

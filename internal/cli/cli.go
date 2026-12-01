@@ -81,23 +81,24 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	for _, c := range commands() {
 		if c.name == args[0] && c.run != nil {
 			err := c.run(ctx, env, args[1:])
+			// Codes de sortie du contrat v2 des suites.
 			switch {
-			case err == nil:
+			case err == nil, errors.Is(err, flag.ErrHelp):
 				return 0
-			case errors.Is(err, errUsage), errors.Is(err, flag.ErrHelp):
-				return 2
+			case errors.Is(err, errUsage):
+				return 7
 			case errors.Is(err, context.Canceled):
 				fmt.Fprintln(stderr, i18n.T(env.Lang, "cli.canceled"))
-				return 130
+				return 4
 			default:
 				fmt.Fprintf(stderr, "cadastre: %v\n", err)
-				return 1
+				return 3
 			}
 		}
 	}
 	fmt.Fprintf(stderr, "%s\n\n", i18n.T(env.Lang, "cli.unknown", args[0]))
 	usage(env)
-	return 2
+	return 7
 }
 
 func langOr(l, def string) string {

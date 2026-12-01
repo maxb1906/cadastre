@@ -1,6 +1,7 @@
 package i18n
 
 import (
+	"os"
 	"regexp"
 	"testing"
 )
@@ -21,6 +22,29 @@ func TestCatalogsAreComplete(t *testing.T) {
 	for key := range catalog["fr"] {
 		if _, ok := catalog["en"][key]; !ok {
 			t.Errorf("missing English message for %q", key)
+		}
+	}
+	// Néerlandais : tout sauf les messages du nettoyage (qui quitte Cadastre
+	// pour Purge) ; mêmes verbes fmt que l'anglais.
+	src, err := os.ReadFile("messages_clean.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	clean := map[string]bool{}
+	for _, m := range regexp.MustCompile(`(?m)^\s*"([^"]+)":`).FindAllStringSubmatch(string(src), -1) {
+		clean[m[1]] = true
+	}
+	for key, en := range catalog["en"] {
+		nl, ok := catalog["nl"][key]
+		if !ok {
+			if !clean[key] {
+				t.Errorf("missing Dutch message for %q", key)
+			}
+			continue
+		}
+		a, b := verbs.FindAllString(en, -1), verbs.FindAllString(nl, -1)
+		if len(a) != len(b) {
+			t.Errorf("%q: verbs differ: en %v nl %v", key, a, b)
 		}
 	}
 }

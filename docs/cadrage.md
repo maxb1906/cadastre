@@ -271,3 +271,11 @@ L'index reste côté Go. L'interface ne reçoit jamais l'arbre complet : elle de
 - [x] Périmètre v1 : **universel**, MFT brute sur NTFS + parcours classique pour ReFS/Dev Drive, FAT/exFAT, partages réseau et mode non-admin
 
 **Cadrage terminé.**
+
+## 12. Réorganisation des suites (2026-12-01)
+
+Cahier des charges : `socle/docs/REORGANISATION.md` (branche `reorg`).
+- Contrat **suite v2** (`github.com/maxb1906/socle/v2`, `replace ../socle` jusqu'à la publication) : `result.json` v2, textes FR/NL/EN.
+- **Codes de sortie de la CLI** alignés sur le contrat v2 : 0 OK (aide comprise), 3 erreur d'exécution (au lieu de 1), 4 interrompu (au lieu de 130), 7 mauvaise utilisation (au lieu de 2).
+- **Néerlandais** : `internal/i18n/messages_nl.go` (interface, rapport, CLI), formats nombres/tailles NL (`units`), bascule FR → NL → EN dans l'interface ; les messages du nettoyage ne sont pas traduits (le nettoyage quitte Cadastre, voir ci-dessous) ; les textes des règles intégrées (`title`/`advice`) acceptent `nl:` et retombent sur l'anglais.
+- **Cadastre devient strictement en lecture seule** : le nettoyage passe dans **Purge** (suite Établi), qui importe une sélection exportée par Cadastre (phase 3 de la réorganisation).

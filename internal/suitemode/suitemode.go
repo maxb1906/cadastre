@@ -14,7 +14,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/maxb1906/socle/suite"
+	"github.com/maxb1906/socle/v2/suite"
 
 	"github.com/maxb1906/cadastre/internal/analysis"
 	"github.com/maxb1906/cadastre/internal/cli"
@@ -36,14 +36,14 @@ func (Tool) Manifest() suite.Manifest {
 		Tool: "cadastre", Version: cli.Version, Domain: "stockage", Scope: suite.ScopeMachine,
 		Profiles: []suite.Profile{{
 			ID:        "resume",
-			Label:     suite.T("Analyse disque (résumé, sans nettoyage)", "Disk analysis (summary, no cleanup)"),
+			Label:     suite.T3("Analyse disque (résumé, sans nettoyage)", "Schijfanalyse (samenvatting, zonder opruimen)", "Disk analysis (summary, no cleanup)"),
 			Admin:     suite.AdminRecommended,
 			Remote:    true,
 			DurationS: 90,
 			// volumes : lecteurs à analyser (défaut : lecteur système) ;
 			// snapshot : écrire aussi l'instantané complet .cad (volumineux).
 			Params:    map[string]any{"volumes": "", "snapshot": false, "top": 20.0},
-			Footprint: suite.T("Lecture seule de la MFT (ou parcours des dossiers sans droits administrateur) ; aucun nettoyage, aucun journal.", "Read-only MFT reading (or folder walk without administrator rights); no cleanup, no journal."),
+			Footprint: suite.T3("Lecture seule de la MFT (ou parcours des dossiers sans droits administrateur) ; aucun nettoyage, aucun journal.", "MFT alleen lezen (of mappen doorlopen zonder beheerdersrechten); geen opruimen, geen logboek.", "Read-only MFT reading (or folder walk without administrator rights); no cleanup, no journal."),
 		}},
 		Outputs: []string{"html", "md", "json", "cad"},
 	}
@@ -80,12 +80,12 @@ func (Tool) Run(ctx context.Context, req *suite.Request, em *suite.Emitter) (*su
 		fmt.Sscan(n, &top)
 	}
 	res := &suite.Result{}
-	var sumFR, sumEN []string
+	var sumFR, sumNL, sumEN []string
 	for i, v := range vols {
 		if ctx.Err() != nil {
 			break
 		}
-		em.Phase("scan", suite.T("Analyse de "+v, "Scanning "+v))
+		em.Phase("scan", suite.T3("Analyse de "+v, "Analyse van "+v, "Scanning "+v))
 		base := 100 * i / len(vols)
 		span := 100 / len(vols)
 		r, err := engine.Scan(ctx, v, engine.Options{Engine: "auto", Progress: func(p engine.Progress) {
@@ -98,7 +98,7 @@ func (Tool) Run(ctx context.Context, req *suite.Request, em *suite.Emitter) (*su
 				break
 			}
 			if errors.Is(err, os.ErrPermission) || len(vols) > 1 {
-				res.Gaps = append(res.Gaps, suite.Gap{Reason: suite.GapUnavailable, Impact: suite.T(v+" : analyse impossible ("+err.Error()+").", v+": scan failed ("+err.Error()+").")})
+				res.Gaps = append(res.Gaps, suite.Gap{Reason: suite.GapUnavailable, Impact: suite.T3(v+" : analyse impossible ("+err.Error()+").", v+": analyse mislukt ("+err.Error()+").", v+": scan failed ("+err.Error()+").")})
 				continue
 			}
 			return nil, fmt.Errorf("%s: %w", v, err)
@@ -108,18 +108,19 @@ func (Tool) Run(ctx context.Context, req *suite.Request, em *suite.Emitter) (*su
 		if err := write(req, a, tag, top); err != nil {
 			return nil, err
 		}
-		fr, en := addFindings(res, a, tag, top, em)
-		sumFR, sumEN = append(sumFR, fr), append(sumEN, en)
+		fr, nl, en := addFindings(res, a, tag, top, em)
+		sumFR, sumNL, sumEN = append(sumFR, fr), append(sumNL, nl), append(sumEN, en)
 		if !r.Admin {
-			res.Gaps = append(res.Gaps, suite.Gap{Reason: suite.GapNotAdmin, Impact: suite.T(
+			res.Gaps = append(res.Gaps, suite.Gap{Reason: suite.GapNotAdmin, Impact: suite.T3(
 				v+" : sans droits administrateur, parcours des dossiers au lieu de la MFT (fichiers protégés non comptés).",
+				v+": zonder beheerdersrechten worden de mappen doorlopen in plaats van de MFT (beschermde bestanden niet meegeteld).",
 				v+": without administrator rights, folder walk instead of the MFT (protected files not counted).")})
 		}
 	}
 	if len(sumFR) == 0 {
-		sumFR, sumEN = []string{"Aucun volume analysé."}, []string{"No volume scanned."}
+		sumFR, sumNL, sumEN = []string{"Aucun volume analysé."}, []string{"Geen volume geanalyseerd."}, []string{"No volume scanned."}
 	}
-	res.Summary = suite.T(strings.Join(sumFR, "\n"), strings.Join(sumEN, "\n"))
+	res.Summary = suite.T3(strings.Join(sumFR, "\n"), strings.Join(sumNL, "\n"), strings.Join(sumEN, "\n"))
 	return res, nil
 }
 
@@ -175,7 +176,7 @@ func freeSeverity(v volume.Info) suite.Severity {
 	return ""
 }
 
-func addFindings(res *suite.Result, a *analysis.Analysis, tag string, top int, em *suite.Emitter) (string, string) {
+func addFindings(res *suite.Result, a *analysis.Analysis, tag string, top int, em *suite.Emitter) (string, string, string) {
 	v := a.Result.Volume
 	ref := "cadastre-" + tag + ".html"
 	add := func(f suite.Finding) {
@@ -187,24 +188,30 @@ func addFindings(res *suite.Result, a *analysis.Analysis, tag string, top int, e
 	if sev := freeSeverity(v); sev != "" {
 		add(suite.Finding{ID: "CAD-FREE-" + strings.ToUpper(tag), Severity: sev, TitleKey: "free_space",
 			Params: map[string]string{"volume": v.Root, "free": fmt.Sprint(v.Free), "total": fmt.Sprint(v.Total)},
-			Title: suite.T(
+			Title: suite.T3(
 				fmt.Sprintf("%s : espace libre faible (%s sur %s)", v.Root, units.Bytes(v.Free, "fr"), units.Bytes(v.Total, "fr")),
+				fmt.Sprintf("%s: weinig vrije ruimte (%s van %s)", v.Root, units.Bytes(v.Free, "nl"), units.Bytes(v.Total, "nl")),
 				fmt.Sprintf("%s: low free space (%s of %s)", v.Root, units.Bytes(v.Free, "en"), units.Bytes(v.Total, "en"))),
-			Hint: suite.T("Voir les plus gros consommateurs et les fichiers fantômes dans le rapport ; le nettoyage se fait dans Cadastre, jamais depuis la console.",
-				"See the largest consumers and ghost files in the report; cleanup is done in Cadastre, never from the console.")})
+			Hint: suite.T3("Voir les plus gros consommateurs et les fichiers fantômes dans le rapport ; le nettoyage se fait avec Purge (suite Établi), jamais depuis la console d'audit.",
+				"Zie de grootste verbruikers en de spookbestanden in het rapport; opruimen gebeurt met Purge (Établi-suite), nooit vanuit de auditconsole.",
+				"See the largest consumers and ghost files in the report; cleanup is done with Purge (Établi suite), never from the audit console.")})
 	}
 	fr := report.Build(a, report.Options{Lang: "fr", Top: 1, FindingItems: 1, TreemapNodes: 1})
+	nl := report.Build(a, report.Options{Lang: "nl", Top: 1, FindingItems: 1, TreemapNodes: 1})
 	en := report.Build(a, report.Options{Lang: "en", Top: 1, FindingItems: 1, TreemapNodes: 1})
-	enByID := map[string]report.FindingData{}
+	enByID, nlByID := map[string]report.FindingData{}, map[string]report.FindingData{}
 	for _, f := range en.Findings {
 		enByID[f.ID] = f
+	}
+	for _, f := range nl.Findings {
+		nlByID[f.ID] = f
 	}
 	var reclaim uint64
 	for _, f := range fr.Findings {
 		if f.Size == 0 || f.Unavailable {
 			continue
 		}
-		e := enByID[f.ID]
+		e, n := enByID[f.ID], nlByID[f.ID]
 		sev := suite.SevInfo
 		if f.Reclaimable {
 			reclaim += f.Reclaim
@@ -214,11 +221,15 @@ func addFindings(res *suite.Result, a *analysis.Analysis, tag string, top int, e
 		}
 		add(suite.Finding{ID: "CAD-" + strings.ToUpper(f.ID) + "-" + strings.ToUpper(tag), Severity: sev, TitleKey: "rule." + f.ID,
 			Params: map[string]string{"volume": v.Root, "size": fmt.Sprint(f.Size), "files": fmt.Sprint(f.Files), "risk": f.Risk},
-			Title:  suite.T(fmt.Sprintf("%s : %s (%s)", v.Root, f.Title, units.Bytes(f.Size, "fr")), fmt.Sprintf("%s: %s (%s)", v.Root, e.Title, units.Bytes(f.Size, "en"))),
-			Hint:   suite.T(f.Advice, e.Advice)})
+			Title: suite.T3(fmt.Sprintf("%s : %s (%s)", v.Root, f.Title, units.Bytes(f.Size, "fr")),
+				fmt.Sprintf("%s: %s (%s)", v.Root, n.Title, units.Bytes(f.Size, "nl")),
+				fmt.Sprintf("%s: %s (%s)", v.Root, e.Title, units.Bytes(f.Size, "en"))),
+			Hint: suite.T3(f.Advice, n.Advice, e.Advice)})
 	}
 	return fmt.Sprintf("%s : %s libres sur %s ; %s récupérables (fichiers fantômes) ; %s fichiers analysés.",
 			v.Root, units.Bytes(v.Free, "fr"), units.Bytes(v.Total, "fr"), units.Bytes(reclaim, "fr"), units.Count(fr.Totals.Files, "fr")),
+		fmt.Sprintf("%s: %s vrij van %s; %s terug te winnen (spookbestanden); %s bestanden geanalyseerd.",
+			v.Root, units.Bytes(v.Free, "nl"), units.Bytes(v.Total, "nl"), units.Bytes(reclaim, "nl"), units.Count(nl.Totals.Files, "nl")),
 		fmt.Sprintf("%s: %s free of %s; %s reclaimable (ghost files); %s files scanned.",
 			v.Root, units.Bytes(v.Free, "en"), units.Bytes(v.Total, "en"), units.Bytes(reclaim, "en"), units.Count(en.Totals.Files, "en"))
 }

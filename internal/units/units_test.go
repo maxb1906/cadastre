@@ -48,3 +48,15 @@ func TestCountAndParse(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestDutch(t *testing.T) {
+	if got := Bytes(1536*1024*1024, "nl"); got != "1,50 GB" {
+		t.Error(got)
+	}
+	if got := Count(1234567, "nl"); got != "1.234.567" {
+		t.Error(got)
+	}
+	if got := Percent(1, 8, "nl"); got != "12,5%" {
+		t.Error(got)
+	}
+}

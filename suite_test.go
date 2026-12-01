@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxb1906/socle/suite/conformance"
+	"github.com/maxb1906/socle/v2/suite/conformance"
 )
 
 // TestSuiteConformance checks "cadastre suite" with the suite kit, on a

@@ -1,4 +1,4 @@
-// Package i18n holds the French and English messages of Cadastre, shared by
+// Package i18n holds the French, Dutch and English messages of Cadastre, shared by
 // the CLI, the reports and the GUI (which receives the whole catalog).
 package i18n
 
@@ -9,13 +9,16 @@ import (
 )
 
 // Languages supported.
-var Languages = []string{"fr", "en"}
+var Languages = []string{"fr", "nl", "en"}
 
-// Normalize returns "fr" or "en" for a locale such as "fr-FR" or "en_US.UTF-8".
+// Normalize returns "fr", "nl" or "en" for a locale such as "fr-FR" or "en_US.UTF-8".
 func Normalize(lang string) string {
 	l := strings.ToLower(strings.TrimSpace(lang))
 	if strings.HasPrefix(l, "fr") {
 		return "fr"
+	}
+	if strings.HasPrefix(l, "nl") {
+		return "nl"
 	}
 	if strings.HasPrefix(l, "en") {
 		return "en"

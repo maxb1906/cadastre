@@ -92,7 +92,7 @@ func init() {
 		"ui.flag.hidden":      "caché",
 		"ui.flag.system":      "système",
 		"ui.mem":              "%s entrées · index %s Mo",
-		"ui.lang":             "English",
+		"ui.lang":             "Nederlands",
 		"ui.no_recon":         "Rapprochement disponible uniquement pour un volume entier.",
 		"ui.recon_hint":       "Survolez la barre pour le détail.",
 		"ui.select":           "Sélectionner",
