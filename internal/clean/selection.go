@@ -37,12 +37,12 @@ func ToSelection(p *Plan, host, version string, confirmOrange bool) *cleanup.Sel
 		}
 		so := cleanup.Official{Rule: o.Rule, Title: suite.T3(o.Title.FR, o.Title.NL, o.Title.EN), Risk: o.Risk,
 			Commands: o.Commands, RestorePoint: o.RestorePoint, Targets: o.Targets, Alloc: o.freed(), System: o.System}
-		s.Official = append(s.Official, so)
 		for _, it := range o.Items {
-			if keep(it.Risk) && !cleanup.Forbidden(it.Path) {
-				s.Items = append(s.Items, conv(it))
+			if !cleanup.Forbidden(it.Path) {
+				so.Items = append(so.Items, conv(it))
 			}
 		}
+		s.Official = append(s.Official, so)
 	}
 	return s
 }
