@@ -1,6 +1,10 @@
 # Cadastre
 
+**Français** · [English](README.en.md)
+
 > *Le cadastre recense qui occupe quel terrain, et combien.*
+
+> **Suite [Géomètre](https://github.com/maxb1906/geometre)** — suite d'audit — réseau, sécurité Windows, Active Directory, applicatif, stockage. Piloté par la console `geometre.exe` (profil « Bilan poste » ; sa sélection de nettoyage est appliquée par Purge (Établi)) ; reste utilisable seul. Contrat commun des suites : [socle v2](https://github.com/maxb1906/socle/blob/main/CONTRACT.md).
 
 Analyseur d'empreinte disque et de fichiers fantômes pour Windows, de la même famille qu'Arpent, Aplomb et Jalon.
 Un seul exécutable portable, sans installation : interface graphique par double-clic, ligne de commande dès qu'on lui passe des arguments.
@@ -8,7 +12,7 @@ Un seul exécutable portable, sans installation : interface graphique par double
 - **Rapide** : en administrateur, Cadastre lit directement la `$MFT` du volume NTFS. Quelques secondes suffisent pour des millions de fichiers.
 - **Il trouve les fichiers fantômes** : dumps, cache Windows Update, journaux IIS/Apache, `Windows.old`, disques virtuels WSL/Docker, caches de développement et de navigateurs, corbeilles par utilisateur, profils fantômes, Windows Installer orphelins, flux ADS volumineux… (24 règles, extensibles en YAML).
 - **Il explique l'espace manquant** : l'espace utilisé du volume est rapproché de la somme des fichiers visibles, et l'écart est décomposé en métafichiers NTFS, clichés VSS, ADS, index de dossiers et reste non attribué.
-- **Il agit et il trace** : nettoyage avec simulation obligatoire, corbeille par défaut, revalidation de chaque fichier juste avant sa suppression, liste noire en dur et journal JSONL. Il peut aussi générer un script `.ps1` équivalent pour qui préfère l'exécuter lui-même.
+- **Il prépare, Purge exécute** : Cadastre est **strictement en lecture seule** (réorganisation des suites, décembre 2026). Il produit une **sélection de nettoyage** (`cleanup-selection/1`, revérifiée sur le disque, liste noire en dur) que **Purge** (suite Établi) simule, puis applique sur confirmation, avec corbeille annulable et journal.
 - **Il rapporte** : rapport HTML autonome avec treemap interactive, exports CSV, JSON et Markdown, snapshots `.cad` réouvrables sans rescan.
 
 Interface en français et en anglais. Licence GPL-3.0.
@@ -43,19 +47,16 @@ Aide d'une commande : `cadastre <commande> -h`. Langue : `--lang fr|nl|en` (sino
 
 Le choix est automatique (`--engine auto`). Si la lecture MFT échoue, Cadastre bascule sur le moteur C et le signale.
 
-## Nettoyage : garde-fous
+## Sélection de nettoyage : garde-fous
 
-Aucun de ces garde-fous n'est désactivable :
+Cadastre ne supprime rien. La sélection qu'il exporte (« Exporter pour Purge » dans l'interface, `cadastre select … --out sel.json`, ou profil suite `selection` utilisé par le bilan « Nettoyage » de la console Établi) respecte ces règles, que Purge revérifie avant toute action :
 
-1. **Simulation obligatoire.** Le plan liste exactement ce qui serait supprimé, ce qui est écarté et pourquoi, et revérifie chaque élément sur le disque. Sans simulation, rien ne s'exécute. En CLI, `--apply` est requis.
-2. **Corbeille par défaut.** Le mode définitif est une option explicite. Il est obligatoire là où la corbeille n'a pas de sens (`Windows\Temp`, corbeilles, cache Windows Update).
-3. **Revalidation juste avant suppression.** Taille, date de modification et numéro de fichier doivent être identiques à ceux du relevé. En mode définitif, la vérification et la suppression passent par le même handle.
-4. **Liste noire en dur** : racines de volume, métafichiers NTFS, `Windows` (hors sous-dossiers autorisés par une règle), `System32`, `SysWOW64`, `WinSxS`, `Program Files`, `ProgramData`, profils entiers, `pagefile.sys`/`hiberfil.sys`/`swapfile.sys`, System Volume Information, Boot, Recovery…
-5. **Règles 🔴 jamais supprimées**, même redéfinies dans un YAML perso : seule l'action officielle est proposée (ex. `DISM /StartComponentCleanup` pour WinSxS).
-6. **Points de reparse** : la jonction ou le lien est supprimé, jamais sa cible.
-7. **Placeholders OneDrive/Cloud Files exclus.** Zones système grisées sans droits admin. Navigateurs à fermer avant de vider leurs caches.
-8. **Snapshot rouvert** : la simulation revérifie chaque élément sur le disque avant d'autoriser quoi que ce soit.
-9. **Journal JSONL** : chaque action (y compris la sortie des commandes officielles) est écrite dans `cadastre-data\journal\<date>.jsonl`, à côté de l'exe (dossier modifiable par `--data` ou `CADASTRE_DATA` ; dossier temporaire si la clé est en lecture seule). Le cache WebView2 est lui aussi dans `cadastre-data\webview2` : rien n'est écrit en dehors du dossier de l'exe.
+1. **Revérification sur le disque** au moment de l'export : taille, date de modification, type ; Purge les revérifie juste avant d'agir.
+2. **Liste noire en dur** : racines de volume, métafichiers NTFS, `Windows` (hors sous-dossiers autorisés par une règle), `System32`, `SysWOW64`, `WinSxS`, `Program Files`, `ProgramData`, profils entiers, `pagefile.sys`/`hiberfil.sys`/`swapfile.sys`, System Volume Information, Boot, Recovery…
+3. **Règles 🔴 jamais exportées** élément par élément, même redéfinies dans un YAML perso : seule l'action officielle (ex. `DISM /StartComponentCleanup` pour WinSxS) peut l'être, sur confirmation explicite (`--yes-orange`).
+4. **Règles 🟠** exportées seulement sur confirmation explicite ; le profil suite `selection` n'exporte que les règles vertes.
+5. **Points de reparse** : la jonction ou le lien, jamais sa cible. **Placeholders OneDrive/Cloud Files exclus.**
+6. **Rien n'est écrit en dehors du dossier de l'exe** : cache WebView2 dans `cadastre-data\webview2` (`--data` ou `CADASTRE_DATA` pour un autre dossier ; dossier temporaire si la clé est en lecture seule).
 
 ## Règles maison
 
