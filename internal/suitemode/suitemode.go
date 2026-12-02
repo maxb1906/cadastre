@@ -17,12 +17,14 @@ import (
 	"github.com/maxb1906/socle/v2/suite"
 
 	"github.com/maxb1906/cadastre/internal/analysis"
+	"github.com/maxb1906/cadastre/internal/clean"
 	"github.com/maxb1906/cadastre/internal/cli"
 	"github.com/maxb1906/cadastre/internal/datadir"
 	"github.com/maxb1906/cadastre/internal/engine"
 	"github.com/maxb1906/cadastre/internal/report"
 	"github.com/maxb1906/cadastre/internal/rules"
 	"github.com/maxb1906/cadastre/internal/snapshot"
+	"github.com/maxb1906/cadastre/internal/sysinfo"
 	"github.com/maxb1906/cadastre/internal/units"
 	"github.com/maxb1906/cadastre/internal/volume"
 )
@@ -44,6 +46,16 @@ func (Tool) Manifest() suite.Manifest {
 			// snapshot : écrire aussi l'instantané complet .cad (volumineux).
 			Params:    map[string]any{"volumes": "", "snapshot": false, "top": 20.0},
 			Footprint: suite.T3("Lecture seule de la MFT (ou parcours des dossiers sans droits administrateur) ; aucun nettoyage, aucun journal.", "MFT alleen lezen (of mappen doorlopen zonder beheerdersrechten); geen opruimen, geen logboek.", "Read-only MFT reading (or folder walk without administrator rights); no cleanup, no journal."),
+		}, {
+			// selection : même analyse, plus une sélection de nettoyage
+			// « cleanup-selection/1 » (règles vertes suggérées seulement) dans
+			// --out, à importer par Purge (profil Nettoyage d'Établi).
+			ID:        "selection",
+			Label:     suite.T3("Analyse disque et sélection de nettoyage pour Purge", "Schijfanalyse en opruimselectie voor Purge", "Disk analysis and clean-up selection for Purge"),
+			Admin:     suite.AdminRecommended,
+			DurationS: 120,
+			Params:    map[string]any{"volumes": "", "top": 20.0},
+			Footprint: suite.T3("Lecture seule ; la sélection (fichier JSON dans le dossier de sortie) n'est appliquée que par Purge, après simulation et confirmation.", "Alleen lezen; de selectie (JSON-bestand in de uitvoermap) wordt alleen door Purge toegepast, na simulatie en bevestiging.", "Read-only; the selection (JSON file in the output folder) is only applied by Purge, after simulation and confirmation."),
 		}},
 		Outputs: []string{"html", "md", "json", "cad"},
 	}
@@ -107,6 +119,15 @@ func (Tool) Run(ctx context.Context, req *suite.Request, em *suite.Emitter) (*su
 		tag := volumeTag(r.Volume.Root)
 		if err := write(req, a, tag, top); err != nil {
 			return nil, err
+		}
+		if req.Profile == "selection" {
+			name := "cadastre-selection.json"
+			if i > 0 {
+				name = "cadastre-selection-" + tag + ".json"
+			}
+			if err := writeSelection(filepath.Join(req.Out, name), a); err != nil {
+				return nil, err
+			}
 		}
 		fr, nl, en := addFindings(res, a, tag, top, em)
 		sumFR, sumNL, sumEN = append(sumFR, fr), append(sumNL, nl), append(sumEN, en)
@@ -232,4 +253,19 @@ func addFindings(res *suite.Result, a *analysis.Analysis, tag string, top int, e
 			v.Root, units.Bytes(v.Free, "nl"), units.Bytes(v.Total, "nl"), units.Bytes(reclaim, "nl"), units.Count(nl.Totals.Files, "nl")),
 		fmt.Sprintf("%s: %s free of %s; %s reclaimable (ghost files); %s files scanned.",
 			v.Root, units.Bytes(v.Free, "en"), units.Bytes(v.Total, "en"), units.Bytes(reclaim, "en"), units.Count(en.Totals.Files, "en"))
+}
+
+// writeSelection écrit la sélection de nettoyage suggérée (règles vertes
+// seulement, actions officielles comprises ; jamais d'orange ni de rouge)
+// d'un volume, revérifiée sur le disque, au format cleanup-selection/1.
+func writeSelection(path string, a *analysis.Analysis) error {
+	admin := volume.IsAdmin()
+	running, _ := sysinfo.RunningProcesses()
+	env := clean.Env{Admin: admin, Running: running}
+	est := clean.EstimateReclaim(a, env)
+	sel := clean.Selection{Rules: clean.Suggested(a, est, false), Official: true}
+	plan := clean.Build(a, sel, env)
+	clean.Prepare(plan, clean.OSFS{})
+	host, _ := os.Hostname()
+	return clean.ToSelection(plan, host, cli.Version, false).Save(path)
 }
