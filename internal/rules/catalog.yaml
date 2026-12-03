@@ -20,8 +20,8 @@ rules:
   - id: memory-dumps
     category: dumps
     risk: green
-    title: {fr: "Dumps mémoire", en: "Memory dumps"}
-    advice: {fr: "Supprimer après analyse éventuelle (WinDbg).", en: "Delete after optional analysis (WinDbg)."}
+    title: {fr: "Dumps mémoire", nl: "Geheugendumps", en: "Memory dumps"}
+    advice: {fr: "Supprimer après analyse éventuelle (WinDbg).", nl: "Verwijderen na eventuele analyse (WinDbg).", en: "Delete after optional analysis (WinDbg)."}
     paths:
       - 'Windows\MEMORY.DMP'
       - 'Windows\Minidump'
@@ -35,8 +35,8 @@ rules:
   - id: wer-reports
     category: wer
     risk: green
-    title: {fr: "Rapports d'erreurs Windows", en: "Windows Error Reporting"}
-    advice: {fr: "Supprimer.", en: "Delete."}
+    title: {fr: "Rapports d'erreurs Windows", nl: "Windows-foutrapportage", en: "Windows Error Reporting"}
+    advice: {fr: "Supprimer.", nl: "Verwijderen.", en: "Delete."}
     paths:
       - 'ProgramData\Microsoft\Windows\WER\ReportArchive'
       - 'ProgramData\Microsoft\Windows\WER\ReportQueue'
@@ -49,9 +49,10 @@ rules:
   - id: windows-update-cache
     category: windows-update
     risk: orange
-    title: {fr: "Cache Windows Update", en: "Windows Update cache"}
+    title: {fr: "Cache Windows Update", nl: "Cache van Windows Update", en: "Windows Update cache"}
     advice:
       fr: "Arrêter wuauserv et bits, vider SoftwareDistribution\\Download, relancer les services."
+      nl: "wuauserv en bits stoppen, SoftwareDistribution\\Download leegmaken, de services herstarten."
       en: "Stop wuauserv and bits, empty SoftwareDistribution\\Download, restart the services."
     paths: ['Windows\SoftwareDistribution\Download']
     target: contents
@@ -59,7 +60,7 @@ rules:
     permanent: true
     clean: delete
     official:
-      title: {fr: "Arrêt des services, vidage, relance", en: "Stop services, empty, restart"}
+      title: {fr: "Arrêt des services, vidage, relance", nl: "Services stoppen, leegmaken, herstarten", en: "Stop services, empty, restart"}
       steps:
         - run: [net, stop, wuauserv]
         - run: [net, stop, bits]
@@ -70,14 +71,14 @@ rules:
   - id: delivery-optimization
     category: windows-update
     risk: orange
-    title: {fr: "Optimisation de distribution", en: "Delivery Optimization"}
-    advice: {fr: "Delete-DeliveryOptimizationCache (PowerShell).", en: "Delete-DeliveryOptimizationCache (PowerShell)."}
+    title: {fr: "Optimisation de distribution", nl: "Delivery Optimization", en: "Delivery Optimization"}
+    advice: {fr: "Delete-DeliveryOptimizationCache (PowerShell).", nl: "Delete-DeliveryOptimizationCache (PowerShell).", en: "Delete-DeliveryOptimizationCache (PowerShell)."}
     paths: ['Windows\ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache']
     target: item
     system: true
     clean: official
     official:
-      title: {fr: "Delete-DeliveryOptimizationCache", en: "Delete-DeliveryOptimizationCache"}
+      title: {fr: "Delete-DeliveryOptimizationCache", nl: "Delete-DeliveryOptimizationCache", en: "Delete-DeliveryOptimizationCache"}
       reclaims: true
       steps:
         - run: [powershell.exe, -NoProfile, -NonInteractive, -Command, "Delete-DeliveryOptimizationCache -Force"]
@@ -85,16 +86,17 @@ rules:
   - id: component-store
     category: component-store
     risk: red
-    title: {fr: "Magasin de composants (WinSxS)", en: "Component store (WinSxS)"}
+    title: {fr: "Magasin de composants (WinSxS)", nl: "Onderdelenarchief (WinSxS)", en: "Component store (WinSxS)"}
     advice:
       fr: "Jamais à la main. DISM /Online /Cleanup-Image /StartComponentCleanup. La taille affichée compte les liens durs une seule fois."
+      nl: "Nooit met de hand. DISM /Online /Cleanup-Image /StartComponentCleanup. De getoonde grootte telt harde koppelingen één keer."
       en: "Never by hand. DISM /Online /Cleanup-Image /StartComponentCleanup. The size shown counts hard links once."
     paths: ['Windows\WinSxS']
     target: item
     system: true
     clean: official
     official:
-      title: {fr: "DISM StartComponentCleanup", en: "DISM StartComponentCleanup"}
+      title: {fr: "DISM StartComponentCleanup", nl: "DISM StartComponentCleanup", en: "DISM StartComponentCleanup"}
       restore_point: true
       steps:
         - run: [Dism.exe, /Online, /Cleanup-Image, /StartComponentCleanup]
@@ -102,16 +104,17 @@ rules:
   - id: upgrade-leftovers
     category: upgrade
     risk: orange
-    title: {fr: "Restes de mise à niveau", en: "Upgrade leftovers"}
+    title: {fr: "Restes de mise à niveau", nl: "Restanten van een upgrade", en: "Upgrade leftovers"}
     advice:
       fr: "Nettoyage de disque (« Installation(s) précédente(s) de Windows ») ou Paramètres > Stockage. Le retour arrière ne sera plus possible."
+      nl: "Schijfopruiming (\"Vorige Windows-installatie(s)\") of Instellingen > Opslag. Teruggaan is daarna niet meer mogelijk."
       en: "Disk Cleanup (\"Previous Windows installation(s)\") or Settings > Storage. Rolling back will no longer be possible."
     paths: ['Windows.old', '$Windows.~BT', '$Windows.~WS']
     target: item
     system: true
     clean: official
     official:
-      title: {fr: "Nettoyage de disque", en: "Disk Cleanup"}
+      title: {fr: "Nettoyage de disque", nl: "Schijfopruiming", en: "Disk Cleanup"}
       reclaims: true
       steps:
         - run: [cleanmgr.exe, "/d", "{drive}"]
@@ -119,9 +122,10 @@ rules:
   - id: installer-orphans
     category: installer
     risk: red
-    title: {fr: "Windows Installer orphelins", en: "Orphaned Windows Installer files"}
+    title: {fr: "Windows Installer orphelins", nl: "Verweesde Windows Installer-bestanden", en: "Orphaned Windows Installer files"}
     advice:
       fr: "Signalement seulement : .msi/.msp de C:\\Windows\\Installer non référencés par le registre. Ne jamais supprimer à la main."
+      nl: "Alleen melding: .msi/.msp in C:\\Windows\\Installer waarnaar het register niet verwijst. Nooit met de hand verwijderen."
       en: "Report only: .msi/.msp in C:\\Windows\\Installer not referenced by the registry. Never delete by hand."
     paths: ['Windows\Installer']
     names: ['*.msi', '*.msp']
@@ -132,9 +136,10 @@ rules:
   - id: iis-logs
     category: logs
     risk: green
-    title: {fr: "Journaux IIS", en: "IIS logs"}
+    title: {fr: "Journaux IIS", nl: "IIS-logboeken", en: "IIS logs"}
     advice:
       fr: "Supprimer au-delà de 30 jours et configurer une rotation (IIS > Journalisation)."
+      nl: "Verwijderen na 30 dagen en een rotatie instellen (IIS > Logboekregistratie)."
       en: "Delete beyond 30 days and set up rotation (IIS > Logging)."
     paths: ['inetpub\logs\LogFiles\W3SVC*', 'inetpub\logs\LogFiles\FTPSVC*', 'inetpub\logs\LogFiles\HTTPERR']
     target: files
@@ -145,8 +150,8 @@ rules:
   - id: web-server-logs
     category: logs
     risk: green
-    title: {fr: "Journaux Apache / Nginx", en: "Apache / Nginx logs"}
-    advice: {fr: "Supprimer au-delà de 30 jours et configurer logrotate/rotatelogs.", en: "Delete beyond 30 days and set up logrotate/rotatelogs."}
+    title: {fr: "Journaux Apache / Nginx", nl: "Apache-/Nginx-logboeken", en: "Apache / Nginx logs"}
+    advice: {fr: "Supprimer au-delà de 30 jours et configurer logrotate/rotatelogs.", nl: "Verwijderen na 30 dagen en logrotate/rotatelogs instellen.", en: "Delete beyond 30 days and set up logrotate/rotatelogs."}
     paths: ['**\Apache*\logs', '**\httpd*\logs', '**\nginx*\logs', '**\xampp\apache\logs']
     target: files
     older_than: 30d
@@ -155,8 +160,8 @@ rules:
   - id: windows-logs
     category: logs
     risk: orange
-    title: {fr: "Journaux Windows (CBS, Panther, ETL)", en: "Windows logs (CBS, Panther, ETL)"}
-    advice: {fr: "Archiver puis supprimer (les .cab de CBS, les gros .etl).", en: "Archive then delete (CBS .cab files, large .etl files)."}
+    title: {fr: "Journaux Windows (CBS, Panther, ETL)", nl: "Windows-logboeken (CBS, Panther, ETL)", en: "Windows logs (CBS, Panther, ETL)"}
+    advice: {fr: "Archiver puis supprimer (les .cab de CBS, les gros .etl).", nl: "Archiveren en daarna verwijderen (CBS-.cab-bestanden, grote .etl-bestanden).", en: "Archive then delete (CBS .cab files, large .etl files)."}
     paths: ['Windows\Logs\CBS', 'Windows\Panther', 'Windows\Logs\WindowsUpdate', 'Windows\Logs\DISM', 'Windows\Logs\MoSetup']
     target: files
     older_than: 7d
@@ -166,8 +171,8 @@ rules:
   - id: large-etl
     category: logs
     risk: orange
-    title: {fr: "Traces ETL obèses", en: "Oversized ETL traces"}
-    advice: {fr: "Vérifier la session de trace qui les produit, puis supprimer.", en: "Check the trace session producing them, then delete."}
+    title: {fr: "Traces ETL obèses", nl: "Te grote ETL-traceringen", en: "Oversized ETL traces"}
+    advice: {fr: "Vérifier la session de trace qui les produit, puis supprimer.", nl: "De traceringssessie die ze aanmaakt controleren, daarna verwijderen.", en: "Check the trace session producing them, then delete."}
     paths: ['**']
     names: ['*.etl']
     target: files
@@ -178,8 +183,8 @@ rules:
   - id: event-logs
     category: event-logs
     risk: orange
-    title: {fr: "Journaux d'événements démesurés", en: "Oversized event logs"}
-    advice: {fr: "wevtutil epl (export) puis wevtutil cl, et réduire la taille maximale du journal.", en: "wevtutil epl (export) then wevtutil cl, and lower the log maximum size."}
+    title: {fr: "Journaux d'événements démesurés", nl: "Te grote gebeurtenislogboeken", en: "Oversized event logs"}
+    advice: {fr: "wevtutil epl (export) puis wevtutil cl, et réduire la taille maximale du journal.", nl: "wevtutil epl (exporteren) en daarna wevtutil cl, en de maximale grootte van het logboek verlagen.", en: "wevtutil epl (export) then wevtutil cl, and lower the log maximum size."}
     paths: ['Windows\System32\winevt\Logs']
     names: ['*.evtx']
     target: files
@@ -187,7 +192,7 @@ rules:
     system: true
     clean: official
     official:
-      title: {fr: "Export puis purge (wevtutil)", en: "Export then clear (wevtutil)"}
+      title: {fr: "Export puis purge (wevtutil)", nl: "Exporteren en daarna wissen (wevtutil)", en: "Export then clear (wevtutil)"}
       per_item: true
       steps:
         - run: [wevtutil.exe, epl, "{logname}", "{backup}"]
@@ -196,8 +201,8 @@ rules:
   - id: temp
     category: temp
     risk: green
-    title: {fr: "Fichiers temporaires", en: "Temporary files"}
-    advice: {fr: "Supprimer les fichiers de plus de 7 jours.", en: "Delete files older than 7 days."}
+    title: {fr: "Fichiers temporaires", nl: "Tijdelijke bestanden", en: "Temporary files"}
+    advice: {fr: "Supprimer les fichiers de plus de 7 jours.", nl: "Bestanden ouder dan 7 dagen verwijderen.", en: "Delete files older than 7 days."}
     paths: ['Windows\Temp', 'Users\*\AppData\Local\Temp']
     target: files
     older_than: 7d
@@ -208,8 +213,8 @@ rules:
   - id: recycle-bins
     category: recycle-bin
     risk: green
-    title: {fr: "Corbeilles", en: "Recycle bins"}
-    advice: {fr: "Vider (la corbeille de chaque utilisateur est indiquée).", en: "Empty (each user's bin is shown)."}
+    title: {fr: "Corbeilles", nl: "Prullenbakken", en: "Recycle bins"}
+    advice: {fr: "Vider (la corbeille de chaque utilisateur est indiquée).", nl: "Leegmaken (de prullenbak van elke gebruiker wordt getoond).", en: "Empty (each user's bin is shown)."}
     paths: ['$Recycle.Bin\*']
     target: contents
     builtin: recycle-bins
@@ -220,23 +225,24 @@ rules:
   - id: hibernation
     category: system-files
     risk: orange
-    title: {fr: "Fichier d'hibernation", en: "Hibernation file"}
-    advice: {fr: "powercfg /h off (désactive aussi le démarrage rapide).", en: "powercfg /h off (also disables fast startup)."}
+    title: {fr: "Fichier d'hibernation", nl: "Sluimerstandbestand", en: "Hibernation file"}
+    advice: {fr: "powercfg /h off (désactive aussi le démarrage rapide).", nl: "powercfg /h off (schakelt ook snel opstarten uit).", en: "powercfg /h off (also disables fast startup)."}
     paths: ['hiberfil.sys']
     target: item
     system: true
     clean: official
     official:
-      title: {fr: "powercfg /h off", en: "powercfg /h off"}
+      title: {fr: "powercfg /h off", nl: "powercfg /h off", en: "powercfg /h off"}
       steps:
         - run: [powercfg.exe, /h, "off"]
 
   - id: pagefile
     category: system-files
     risk: orange
-    title: {fr: "Fichiers d'échange", en: "Paging files"}
+    title: {fr: "Fichiers d'échange", nl: "Wisselbestanden", en: "Paging files"}
     advice:
       fr: "Revoir le dimensionnement (Système > Paramètres avancés > Performances > Mémoire virtuelle). Jamais de suppression directe."
+      nl: "De grootte herzien (Systeem > Geavanceerde instellingen > Prestaties > Virtueel geheugen). Nooit rechtstreeks verwijderen."
       en: "Review sizing (System > Advanced settings > Performance > Virtual memory). Never delete directly."
     paths: ['pagefile.sys', 'swapfile.sys']
     target: item
@@ -245,9 +251,10 @@ rules:
   - id: virtual-disks
     category: virtual-disks
     risk: orange
-    title: {fr: "Disques virtuels (WSL, Docker, Hyper-V)", en: "Virtual disks (WSL, Docker, Hyper-V)"}
+    title: {fr: "Disques virtuels (WSL, Docker, Hyper-V)", nl: "Virtuele schijven (WSL, Docker, Hyper-V)", en: "Virtual disks (WSL, Docker, Hyper-V)"}
     advice:
       fr: "Compacter : wsl --shutdown puis Optimize-VHD -Mode Full (module Hyper-V), ou diskpart compact vdisk. Le disque doit être détaché."
+      nl: "Comprimeren: wsl --shutdown en daarna Optimize-VHD -Mode Full (Hyper-V-module), of diskpart compact vdisk. De schijf moet losgekoppeld zijn."
       en: "Compact: wsl --shutdown then Optimize-VHD -Mode Full (Hyper-V module), or diskpart compact vdisk. The disk must be detached."
     paths: ['**']
     names: ['*.vhdx', '*.vhd', '*.avhdx']
@@ -255,7 +262,7 @@ rules:
     min_size: 1G
     clean: official
     official:
-      title: {fr: "Optimize-VHD -Mode Full", en: "Optimize-VHD -Mode Full"}
+      title: {fr: "Optimize-VHD -Mode Full", nl: "Optimize-VHD -Mode Full", en: "Optimize-VHD -Mode Full"}
       per_item: true
       steps:
         - run: [powershell.exe, -NoProfile, -NonInteractive, -Command, "Optimize-VHD -Path {path_ps} -Mode Full"]
@@ -263,8 +270,8 @@ rules:
   - id: iso-images
     category: virtual-disks
     risk: orange
-    title: {fr: "Images ISO", en: "ISO images"}
-    advice: {fr: "Supprimer celles qui ne servent plus.", en: "Delete the ones no longer needed."}
+    title: {fr: "Images ISO", nl: "ISO-images", en: "ISO images"}
+    advice: {fr: "Supprimer celles qui ne servent plus.", nl: "De niet meer nodige verwijderen.", en: "Delete the ones no longer needed."}
     paths: ['**']
     names: ['*.iso']
     target: files
@@ -274,8 +281,8 @@ rules:
   - id: node-modules
     category: dev-caches
     risk: green
-    title: {fr: "node_modules", en: "node_modules"}
-    advice: {fr: "Supprimer (npm install les régénère).", en: "Delete (npm install regenerates them)."}
+    title: {fr: "node_modules", nl: "node_modules", en: "node_modules"}
+    advice: {fr: "Supprimer (npm install les régénère).", nl: "Verwijderen (npm install maakt ze opnieuw aan).", en: "Delete (npm install regenerates them)."}
     paths: ['**\node_modules']
     target: item
     min_size: 10M
@@ -284,8 +291,8 @@ rules:
   - id: package-caches
     category: dev-caches
     risk: green
-    title: {fr: "Caches de paquets (npm, NuGet, pip, Gradle…)", en: "Package caches (npm, NuGet, pip, Gradle...)"}
-    advice: {fr: "Supprimer (régénérables au prochain build).", en: "Delete (regenerated by the next build)."}
+    title: {fr: "Caches de paquets (npm, NuGet, pip, Gradle…)", nl: "Pakketcaches (npm, NuGet, pip, Gradle...)", en: "Package caches (npm, NuGet, pip, Gradle...)"}
+    advice: {fr: "Supprimer (régénérables au prochain build).", nl: "Verwijderen (opnieuw aangemaakt bij de volgende build).", en: "Delete (regenerated by the next build)."}
     paths:
       - 'Users\*\AppData\Local\npm-cache'
       - 'Users\*\AppData\Roaming\npm-cache'
@@ -302,8 +309,8 @@ rules:
   - id: browser-caches
     category: browser-caches
     risk: green
-    title: {fr: "Caches des navigateurs", en: "Browser caches"}
-    advice: {fr: "Supprimer, navigateur fermé.", en: "Delete with the browser closed."}
+    title: {fr: "Caches des navigateurs", nl: "Browsercaches", en: "Browser caches"}
+    advice: {fr: "Supprimer, navigateur fermé.", nl: "Verwijderen terwijl de browser gesloten is.", en: "Delete with the browser closed."}
     paths:
       - 'Users\*\AppData\Local\Google\Chrome\User Data\*\Cache'
       - 'Users\*\AppData\Local\Google\Chrome\User Data\*\Code Cache'
@@ -320,9 +327,10 @@ rules:
   - id: old-backups
     category: backups
     risk: orange
-    title: {fr: "Sauvegardes SQL et fichiers Outlook anciens", en: "Old SQL backups and Outlook files"}
+    title: {fr: "Sauvegardes SQL et fichiers Outlook anciens", nl: "Oude SQL-back-ups en Outlook-bestanden", en: "Old SQL backups and Outlook files"}
     advice:
       fr: "Signalement : vérifier la politique de rétention (SQL) ou si le profil Outlook existe encore (.ost)."
+      nl: "Melding: het bewaarbeleid (SQL) controleren of nagaan of het Outlook-profiel nog bestaat (.ost)."
       en: "Report: check the retention policy (SQL) or whether the Outlook profile still exists (.ost)."
     paths: ['**']
     names: ['*.bak', '*.trn', '*.ost']
@@ -334,9 +342,10 @@ rules:
   - id: ghost-profiles
     category: profiles
     risk: orange
-    title: {fr: "Profils fantômes", en: "Ghost profiles"}
+    title: {fr: "Profils fantômes", nl: "Spookprofielen", en: "Ghost profiles"}
     advice:
       fr: "Signalement : profils dont le compte n'existe plus. Supprimer par Paramètres système avancés > Profils des utilisateurs, ou Get-CimInstance Win32_UserProfile | ? SID -eq '<SID>' | Remove-CimInstance."
+      nl: "Melding: profielen waarvan het account niet meer bestaat. Verwijderen via Geavanceerde systeeminstellingen > Gebruikersprofielen, of Get-CimInstance Win32_UserProfile | ? SID -eq '<SID>' | Remove-CimInstance."
       en: "Report: profiles whose account no longer exists. Remove via Advanced system settings > User profiles, or Get-CimInstance Win32_UserProfile | ? SID -eq '<SID>' | Remove-CimInstance."
     paths: ['Users\*']
     target: item
@@ -346,8 +355,8 @@ rules:
   - id: large-ads
     category: ads
     risk: orange
-    title: {fr: "Flux de données alternatifs volumineux", en: "Large alternate data streams"}
-    advice: {fr: "Signalement : vérifier l'application qui les écrit (Get-Item -Stream *).", en: "Report: check the application writing them (Get-Item -Stream *)."}
+    title: {fr: "Flux de données alternatifs volumineux", nl: "Grote alternatieve gegevensstromen", en: "Large alternate data streams"}
+    advice: {fr: "Signalement : vérifier l'application qui les écrit (Get-Item -Stream *).", nl: "Melding: de toepassing die ze schrijft controleren (Get-Item -Stream *).", en: "Report: check the application writing them (Get-Item -Stream *)."}
     builtin: large-ads
     min_size: 1M
     clean: none

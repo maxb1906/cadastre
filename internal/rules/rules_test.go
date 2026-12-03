@@ -320,3 +320,13 @@ func TestRuleReclaimable(t *testing.T) {
 		}
 	}
 }
+
+// TestCatalogDutch : titres, conseils et libellés d'actions officielles du
+// catalogue intégré existent en néerlandais.
+func TestCatalogDutch(t *testing.T) {
+	for _, r := range MustBuiltin().Rules {
+		if r.Title.NL == "" || (r.Advice.EN != "" && r.Advice.NL == "") || (r.HasOfficial() && r.Official.Title.NL == "") {
+			t.Errorf("%s : néerlandais manquant", r.ID)
+		}
+	}
+}

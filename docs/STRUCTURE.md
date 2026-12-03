@@ -1,0 +1,1 @@
+- **2026-12-03** — Catalogue intégré (titres, conseils, actions officielles) traduit en **néerlandais** (`internal/rules/catalog.yaml`, test `TestCatalogDutch`).
