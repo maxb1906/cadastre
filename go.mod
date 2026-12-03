@@ -44,5 +44,3 @@ require (
 )
 
 // replace github.com/wailsapp/wails/v2 v2.17.1 => /home/ubuntu/go/pkg/mod
-
-replace github.com/maxb1906/socle/v2 => ../socle
