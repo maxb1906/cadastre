@@ -45,7 +45,14 @@ Aide d'une commande : `cadastre <commande> -h`. Langue : `--lang fr|nl|en` (sino
 | **A. MFT brute** | volume NTFS entier + droits administrateur | lit `$MFT` par blocs de 4 Mo sur un pipeline multithreadé ; voit métafichiers, ADS, liens durs (comptés une fois), fichiers sparse, compressés et WOF |
 | **C. Parcours classique** | sans droits admin, dossier, partage réseau, ReFS/Dev Drive, FAT/exFAT | `FindFirstFileExW` multithreadé ; les dossiers inaccessibles sont signalés |
 
-Le choix est automatique (`--engine auto`). Si la lecture MFT échoue, Cadastre bascule sur le moteur C et le signale.
+Le choix est automatique (`--engine auto`). Si la lecture MFT échoue, Cadastre bascule sur le moteur C et le signale. Le rapport indique toujours le moteur utilisé et pourquoi (sans droits admin, ReFS/exFAT/FAT, partage réseau : pas de fichiers fantômes MFT).
+
+## Doublons
+
+```
+cadastre doublons D:\Partages [--min-size 1M] [--max-read 50G] [--json doublons.json] [--selection doublons-purge.json]
+```
+Groupes par taille, puis empreinte partielle (64 Ko au début et à la fin), puis SHA-256 complet des seuls candidats ; les plus gros fichiers d'abord, plafond de lecture facultatif. `--selection` exporte les copies en trop (la plus ancienne est gardée) au format `cleanup-selection/1`, en risque 🟠 : **rien n'est supprimé**, Purge simule et demande confirmation.
 
 ## Sélection de nettoyage : garde-fous
 
@@ -82,4 +89,4 @@ Un exécutable qui ouvre `\\.\C:` en lecture brute peut alerter certains antivir
 
 ## Mode suite (console Géomètre)
 
-`cadastre suite info --json` et `cadastre suite run --profile <id> --out <dossier> --data <dossier>` implémentent le [contrat suite v1](https://github.com/maxb1906/socle/blob/main/CONTRACT.md) : aucune fenêtre, événements NDJSON sur la sortie standard, rapports natifs et `result.json` dans `--out`, codes de sortie 0 à 4. C'est ainsi que la console [Géomètre](https://github.com/maxb1906/geometre) pilote l'outil, en local ou à distance. La conformité est vérifiée en CI par le kit du socle.
+`cadastre suite info --json` et `cadastre suite run --profile <id> --out <dossier> --data <dossier>` implémentent le [contrat suite v1](https://github.com/maxb1906/socle/blob/main/CONTRACT.md) : aucune fenêtre, événements NDJSON sur la sortie standard, rapports natifs et `result.json` dans `--out`, codes de sortie 0 à 4. Profils : `resume`, `selection` et `partage` (paramètre `path` : dossier ou `\\nas\partage`, parcouru depuis la machine qui exécute Cadastre ; doublons bornés par `dupes_min_size` et `dupes_max_read`). C'est ainsi que la console [Géomètre](https://github.com/maxb1906/geometre) pilote l'outil, en local ou à distance. La conformité est vérifiée en CI par le kit du socle.

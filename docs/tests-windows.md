@@ -77,3 +77,11 @@ Dans la GUI (relevé de `T:`) :
 - **Server Core** : sans argument, l'exe affiche l'aide de la CLI.
 - **BitLocker** : aucun impact attendu, la lecture MFT passe par le volume déchiffré.
 - **Antivirus** : la lecture brute de `\\.\C:` peut déclencher une alerte. À noter le cas échéant.
+
+## 7. Pistes (lot geometre, 2026-12) : non NTFS, partages, doublons
+
+- [ ] Clé USB exFAT et volume FAT32 : `cadastre scan E:` → moteur C, avertissement « Système de fichiers exFAT : parcours classique ».
+- [ ] Volume ReFS / Dev Drive : même chose, sans erreur.
+- [ ] `cadastre scan \\nas\partage` : avertissement « Partage réseau », liens symboliques du NAS non suivis, durée notée.
+- [ ] `cadastre doublons \\nas\partage --selection d.json` puis `purge plan --cadastre d.json` : simulation seulement, la copie la plus ancienne est gardée.
+- [ ] Console Géomètre : profil `partage` avec `path` = partage du NAS ; constat CAD-DUPES et fichier `cadastre-<tag>-doublons.json`.

@@ -56,6 +56,17 @@ func (Tool) Manifest() suite.Manifest {
 			DurationS: 120,
 			Params:    map[string]any{"volumes": "", "top": 20.0},
 			Footprint: suite.T3("Lecture seule ; la sélection (fichier JSON dans le dossier de sortie) n'est appliquée que par Purge, après simulation et confirmation.", "Alleen lezen; de selectie (JSON-bestand in de uitvoermap) wordt alleen door Purge toegepast, na simulatie en bevestiging.", "Read-only; the selection (JSON file in the output folder) is only applied by Purge, after simulation and confirmation."),
+		}, {
+			// partage : un dossier ou un partage réseau (\\nas\partage), parcouru
+			// depuis la machine qui exécute Cadastre (distant interdit : le
+			// partage est vu avec les droits du technicien), avec recherche
+			// de doublons bornée en lecture.
+			ID:        "partage",
+			Label:     suite.T3("Analyse d'un partage ou d'un NAS (avec doublons)", "Analyse van een share of NAS (met dubbele bestanden)", "Share or NAS analysis (with duplicates)"),
+			Admin:     suite.AdminNo,
+			DurationS: 600,
+			Params:    map[string]any{"path": "", "top": 20.0, "dupes_min_size": "1M", "dupes_max_read": "20G"},
+			Footprint: suite.T3("Lecture seule du partage (parcours des dossiers, lecture des fichiers candidats pour les empreintes) ; liens non suivis ; aucun nettoyage.", "Share alleen lezen (mappen doorlopen, kandidaat-bestanden lezen voor de hashes); koppelingen niet gevolgd; geen opruimen.", "Read-only share access (folder walk, candidate files read for hashing); links not followed; no cleanup."),
 		}},
 		Outputs: []string{"html", "md", "json", "cad"},
 	}
@@ -80,6 +91,14 @@ func defaultVolumes() []string {
 func (Tool) Run(ctx context.Context, req *suite.Request, em *suite.Emitter) (*suite.Result, error) {
 	datadir.Set(req.Data) // nothing next to the exe in suite mode
 	vols := req.ParamList("volumes")
+	if req.Profile == "partage" {
+		vols = nil
+		if p := strings.TrimSpace(req.Param("path", "")); p != "" {
+			vols = []string{p}
+		} else {
+			return nil, errors.New("profil partage : paramètre « path » requis (dossier ou \\\\serveur\\partage)")
+		}
+	}
 	if len(vols) == 0 {
 		vols = defaultVolumes()
 	}
@@ -130,8 +149,13 @@ func (Tool) Run(ctx context.Context, req *suite.Request, em *suite.Emitter) (*su
 			}
 		}
 		fr, nl, en := addFindings(res, a, tag, top, em)
+		if req.Profile == "partage" {
+			if err := addDupes(ctx, req, res, r, tag, em); err != nil {
+				return nil, err
+			}
+		}
 		sumFR, sumNL, sumEN = append(sumFR, fr), append(sumNL, nl), append(sumEN, en)
-		if !r.Admin {
+		if !r.Admin && req.Profile != "partage" {
 			res.Gaps = append(res.Gaps, suite.Gap{Reason: suite.GapNotAdmin, Impact: suite.T3(
 				v+" : sans droits administrateur, parcours des dossiers au lieu de la MFT (fichiers protégés non comptés).",
 				v+": zonder beheerdersrechten worden de mappen doorlopen in plaats van de MFT (beschermde bestanden niet meegeteld).",

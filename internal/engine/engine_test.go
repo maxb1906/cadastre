@@ -46,3 +46,27 @@ func TestCheckIdentical(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+func TestAutoChoice(t *testing.T) {
+	cases := []struct {
+		goos, target, fs string
+		admin            bool
+		engine, warn     string
+	}{
+		{"windows", `C:\`, "NTFS", true, EngineMFT, ""},
+		{"windows", `C:\`, "NTFS", false, EngineWalk, "warn.not_admin"},
+		{"windows", `E:\`, "exFAT", true, EngineWalk, "warn.not_ntfs"},
+		{"windows", `D:\`, "ReFS", true, EngineWalk, "warn.not_ntfs"},
+		{"windows", `F:\`, "FAT32", false, EngineWalk, "warn.not_ntfs"},
+		{"windows", `\\nas\partage`, "", true, EngineWalk, "warn.network"},
+		{"windows", `\\?\C:\x`, "NTFS", true, EngineWalk, ""},
+		{"windows", `C:\Users`, "NTFS", true, EngineWalk, ""},
+		{"linux", "/home", "ext4", true, EngineWalk, ""},
+	}
+	for _, c := range cases {
+		e, w := autoChoice(c.goos, c.target, c.fs, c.admin)
+		if e != c.engine || w != c.warn {
+			t.Errorf("%s %s %s admin=%v: %s %s", c.goos, c.target, c.fs, c.admin, e, w)
+		}
+	}
+}

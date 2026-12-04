@@ -52,7 +52,8 @@ func Scan(ctx context.Context, target string, opt Options) (*Result, error) {
 	canMFT := runtime.GOOS == "windows" && isVolumeRoot(target) && strings.EqualFold(vi.FileSystem, "NTFS")
 	switch engine {
 	case "auto":
-		if canMFT && res.Admin {
+		choice, warn := autoChoice(runtime.GOOS, target, vi.FileSystem, res.Admin)
+		if choice == EngineMFT {
 			err := scanVolumeMFT(ctx, target, res, opt)
 			if err == nil {
 				return res, nil
@@ -61,10 +62,10 @@ func Scan(ctx context.Context, target string, opt Options) (*Result, error) {
 				return nil, err
 			}
 			res.Warn("warn.mft_fallback", err.Error())
-		} else if canMFT {
-			res.Warn("warn.not_admin")
-		} else if isVolumeRoot(target) && vi.FileSystem != "" && !strings.EqualFold(vi.FileSystem, "NTFS") {
-			res.Warn("warn.not_ntfs", vi.FileSystem)
+		} else if warn == "warn.not_ntfs" {
+			res.Warn(warn, vi.FileSystem)
+		} else if warn != "" {
+			res.Warn(warn)
 		}
 	case EngineMFT:
 		if !canMFT {
@@ -112,6 +113,31 @@ func scanWalk(ctx context.Context, root string, res *Result, opt Options) error 
 		res.Warn("warn.denied", st.Denied)
 	}
 	return nil
+}
+
+// autoChoice is the "auto" engine decision: the raw MFT only on an NTFS
+// volume root, on Windows, as administrator; the classic walk otherwise
+// (ReFS, exFAT, FAT, network shares, folders), with the warning that tells
+// the report why.
+func autoChoice(goos, target, fsName string, admin bool) (engine, warn string) {
+	root := isVolumeRoot(target)
+	ntfs := strings.EqualFold(fsName, "NTFS")
+	switch {
+	case goos == "windows" && root && ntfs && admin:
+		return EngineMFT, ""
+	case goos == "windows" && root && ntfs:
+		return EngineWalk, "warn.not_admin"
+	case isUNC(target):
+		return EngineWalk, "warn.network"
+	case root && fsName != "" && !ntfs:
+		return EngineWalk, "warn.not_ntfs"
+	}
+	return EngineWalk, ""
+}
+
+// isUNC reports whether t is a network path (\\server\share).
+func isUNC(t string) bool {
+	return strings.HasPrefix(t, `\\`) && !strings.HasPrefix(t, `\\?\`) && !strings.HasPrefix(t, `\\.\`)
 }
 
 // isVolumeRoot reports whether t is "X:\".

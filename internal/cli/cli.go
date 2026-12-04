@@ -36,6 +36,7 @@ func commands() []command {
 		{"open", "cli.cmd.open", runOpen},
 		{"select", "cli.cmd.clean", runClean},
 		{"clean", "", runClean}, // ancien nom (1.x) : même export, jamais de suppression
+		{"doublons", "cli.cmd.dupes", runDupes},
 		{"check", "cli.cmd.check", runCheck},
 		{"version", "cli.cmd.version", runVersion},
 		{"help", "cli.cmd.help", nil},

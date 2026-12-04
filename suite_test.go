@@ -60,3 +60,29 @@ func TestSuiteSelection(t *testing.T) {
 		t.Fatal("fichier supprimé")
 	}
 }
+
+// TestSuitePartage : profil « partage » sur un dossier avec doublons.
+func TestSuitePartage(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds the exe")
+	}
+	dir := t.TempDir()
+	data := []byte(strings.Repeat("doublon ", 300000))
+	for _, n := range []string{"a/devis.pdf", "b/devis (2).pdf"} {
+		p := filepath.Join(dir, n)
+		_ = os.MkdirAll(filepath.Dir(p), 0o755)
+		_ = os.WriteFile(p, data, 0o644)
+	}
+	exe := conformance.Build(t, ".", "")
+	r := conformance.Test(t, conformance.Options{Command: []string{exe}, Tool: "cadastre", Profiles: []string{"partage"},
+		Params: map[string]any{"path": dir}})
+	found := false
+	for _, f := range r.Results[0].Findings {
+		if strings.HasPrefix(f.ID, "CAD-DUPES-") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no duplicate finding: %+v", r.Results[0].Findings)
+	}
+}
