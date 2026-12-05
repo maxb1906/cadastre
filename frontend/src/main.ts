@@ -177,7 +177,7 @@ async function welcome() {
 function langButton() {
   const b = h('button', { class: 'btn ghost' }, '🌐 ' + t('ui.lang'));
   b.onclick = async () => {
-    const next = lang === 'fr' ? 'nl' : lang === 'nl' ? 'en' : 'fr';
+    const next = lang === 'fr' ? 'nl' : lang === 'nl' ? 'en' : lang === 'en' ? 'de' : 'fr';
     setCatalog(next, await App.SetLang(next));
     if (state.summary) await showMain(state.dir);
     else await welcome();

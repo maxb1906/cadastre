@@ -59,7 +59,31 @@ func TestT(t *testing.T) {
 	if got := T("fr", "no.such.key"); got != "no.such.key" {
 		t.Error(got)
 	}
-	if Normalize("fr_FR.UTF-8") != "fr" || Normalize("en-GB") != "en" || Normalize("de") != "" {
+	if Normalize("fr_FR.UTF-8") != "fr" || Normalize("en-GB") != "en" || Normalize("es") != "" || Normalize("de_AT") != "de" {
 		t.Error("Normalize")
+	}
+}
+
+// TestGerman : l'allemand couvre exactement les clés néerlandaises (le
+// nettoyage, en partance pour Purge, reste en anglais), mêmes verbes.
+func TestGerman(t *testing.T) {
+	verbs := regexp.MustCompile(`%[-+# 0-9.]*[a-zA-Z%]`)
+	for key := range catalog["nl"] {
+		de, ok := catalog["de"][key]
+		if !ok {
+			t.Errorf("missing German message for %q", key)
+			continue
+		}
+		if a, b := verbs.FindAllString(catalog["en"][key], -1), verbs.FindAllString(de, -1); len(a) != len(b) {
+			t.Errorf("%q: verbs differ: en %v de %v", key, a, b)
+		}
+	}
+	for key := range catalog["de"] {
+		if _, ok := catalog["en"][key]; !ok {
+			t.Errorf("unknown German key %q", key)
+		}
+	}
+	if T("de", "test.hello", "Max") != "Hallo Max" {
+		t.Error(T("de", "test.hello", "Max"))
 	}
 }
